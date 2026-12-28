@@ -3,8 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build, overLimit, ruleCount } from '../web/model.js';
 
-const member = (id, job, rulesLines, rules = '') => ({ id, name: id, job, label: `직업 ${job}`, next: '없음', mcp: [], skills: [], rules, rulesLines });
-const data = (coreLines, ...members) => ({ core: '# 공통\n- 하나\n', coreLines, limits: { core: 40, job: 60, team: 30 }, teams: [{ id: 'a', name: '가', rules: null, members }], mcpCatalog: [], harnessSkills: [], installed: true });
+const member = (id, job, rulesLines, rules = '') => ({ id, name: id, job, label: `직업 ${job}`, next: '없음', mcp: [], skills: [], preload: [], rules, rulesLines });
+const data = (coreLines, ...members) => ({ core: '# 공통\n- 하나\n', coreLines, limits: { core: 40, job: 60, team: 30, preload: 150 }, teams: [{ id: 'a', name: '가', rules: null, members }], mcpCatalog: [], harnessSkills: [], installed: true });
 
 test('상한을 넘는 규칙서: 60줄 · 40줄까지는 괜찮고, 같은 직업은 한 번만', () => {
   assert.deepEqual(overLimit(build(data(40, member('a-1', 'a', 60)))), []);
@@ -27,4 +27,25 @@ test('팀 규칙: 규칙이 있는 팀만 고를 수 있고, 30줄을 넘으면 
   assert.equal(model.teamOf('@team-a'), null);
   assert.equal(ruleCount(model.teamOf('@team-b').sections), 2);
   assert.deepEqual(overLimit(model), [{ go: '@team-c', label: '다 팀 규칙', file: 'harness/teams/c.md', lines: 31, max: 30 }]);
+});
+
+const skill = (name, lines = 1) => ({ name, description: '', body: lines === null ? null : `${Array(lines).fill('- 줄').join('\n')}\n` });
+
+test('스킬 두 종류: 하나의 목록으로 합쳐 세고, 미리 싣는 것에만 표시가 붙음', () => {
+  const d = data(1, { ...member('a-1', 'a', 1), skills: [skill('later'), skill('both')], preload: [skill('early'), skill('both')] });
+  d.harnessSkills = [skill('harness'), skill('later')];
+  const model = build(d);
+  assert.deepEqual(model.all[0].skills.map((s) => [s.name, s.preload ?? false]), [['early', true], ['both', true], ['later', false]]);
+  assert.equal(model.skillCount, 4);
+});
+
+test('미리 싣는 스킬의 상한: 150줄까지는 괜찮고, 필요할 때 읽는 것과 하네스 밖의 것은 보지 않으며, 직업마다 한 번', () => {
+  const job = (id, name, preload, skills = []) => ({ ...member(id, name, 1), preload, skills });
+  assert.deepEqual(overLimit(build(data(1, job('a-1', 'a', [skill('edge', 150), skill('outside', null)], [skill('long', 900)])))), []);
+  const long = [skill('long', 151)];
+  const over = { file: 'skills/long/SKILL.md', lines: 151, max: 150 };
+  assert.deepEqual(overLimit(build(data(1, job('a-1', 'a', long), job('a-2', 'a', long), job('b-1', 'b', long)))), [
+    { go: 'a-1/skill:long', label: '직업 a · 미리 실음', ...over },
+    { go: 'b-1/skill:long', label: '직업 b · 미리 실음', ...over },
+  ]);
 });

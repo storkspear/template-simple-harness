@@ -1,5 +1,5 @@
 // 배선도의 자리와 선. 나 → 공통 규칙 → 팀 → 다음 팀원. 연 팀원 아래로 규칙서 · MCP · 스킬이 갈라진다.
-import { esc, icon, jobIcon, T } from './text.js';
+import { early, esc, icon, jobIcon, T } from './text.js';
 import { CORE, firstOf, IDLE, MODEL, ruleCount } from './model.js';
 
 const NODE_W = 330;
@@ -62,7 +62,7 @@ function detour([x1, y1], [x2, y2], isOpen) {
 const branchesOf = (m) => [
   { kind: 'rules', icon: 'doc', label: '규칙서', count: ruleCount(m.sections), go: 'rules', items: m.sections.map((s, i) => ({ go: `sec:${i}`, label: s.title.replaceAll('`', '') || '개요', count: s.count })) },
   { kind: 'mcp', icon: 'plug', label: 'MCP', count: m.mcp.length, go: firstOf('mcp', m.mcp), items: m.mcp.map((s) => ({ go: `mcp:${s.name}`, label: s.label })) },
-  { kind: 'skill', icon: 'skill', label: '스킬', count: m.skills.length, go: firstOf('skill', m.skills), items: m.skills.map((s) => ({ go: `skill:${s.name}`, label: s.name })) },
+  { kind: 'skill', icon: 'skill', label: '스킬', count: m.skills.length, go: firstOf('skill', m.skills), items: m.skills.map((s) => ({ go: `skill:${s.name}`, label: s.name, preload: s.preload })) },
 ].filter((b) => b.items.length);
 
 // 돌려주는 bounds · boxes 는 [왼쪽, 위, 오른쪽, 아래]. 어디를 비출지 정할 때 쓴다.
@@ -124,7 +124,7 @@ export function diagram(model, open) {
         const more = over && i === BRANCH_CAP - 1;
         const label = more ? `+${b.items.length - BRANCH_CAP + 1} 더 보기` : item.label;
         wires.push(`<path class="spur k-${b.kind} on" d="M${bx + 16} ${headY + 36}V${iy + 8}Q${bx + 16} ${iy + 14} ${bx + 22} ${iy + 14}H${bx + 34}"/>`);
-        nodes.push(`<button class="item k-${b.kind} ${more ? 'rest' : ''}" ${more ? 'data-more' : ''} data-go="${esc(`${m.id}/${more ? b.kind : item.go}`)}" title="${esc(label)}" ${at(bx + 34, iy, w - 34)}>${T(label)}${item.count && !more ? `<span class="n">${T(item.count)}</span>` : ''}</button>`);
+        nodes.push(`<button class="item k-${b.kind} ${more ? 'rest' : ''}" ${more ? 'data-more' : ''} data-go="${esc(`${m.id}/${more ? b.kind : item.go}`)}" title="${esc(label)}" ${at(bx + 34, iy, w - 34)}>${T(label)}${more ? '' : early(item)}${item.count && !more ? `<span class="n">${T(item.count)}</span>` : ''}</button>`);
       });
       most = Math.max(most, shown.length);
       bx += w + 16;

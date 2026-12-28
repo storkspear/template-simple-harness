@@ -207,7 +207,7 @@ function take(data) {
   draw({ smooth: false, refit: false });
 }
 
-// 규칙서 점검: 들어올 때 한 번, 그 뒤로는 단추를 누를 때만 다시 읽는다
+// 상한 점검(규칙서와 미리 싣는 스킬): 들어올 때 한 번, 그 뒤로는 단추를 누를 때만 다시 읽는다
 const checkBox = $('#check');
 const found = () => $('#found', checkBox);
 let last = ''; // 마지막으로 읽은 글. 달라졌을 때만 다시 그린다
@@ -221,9 +221,9 @@ function closeFound() {
 function showFound() {
   const files = overLimit(model);
   const html = trouble ? `<p>점검하지 못했습니다. ${esc(trouble)}</p>`
-    : files.length ? `<p>상한을 넘는 규칙서<b>${files.length}</b></p>${files.map((f) => `<button data-go="${f.go}"><b>${esc(f.label)}</b><i>${f.lines}줄 · 상한 ${f.max}줄</i><code>${esc(f.file)}</code></button>`).join('')}`
-      : '<p>상한을 넘는 규칙서 없음</p>';
-  if (!found()) checkBox.insertAdjacentHTML('beforeend', '<div id="found" role="group" aria-label="규칙서 점검 결과" aria-live="polite"></div>');
+    : files.length ? `<p>상한을 넘는 파일<b>${files.length}</b></p>${files.map((f) => `<button data-go="${f.go}"><b>${esc(f.label)}</b><i>${f.lines}줄 · 상한 ${f.max}줄</i><code>${esc(f.file)}</code></button>`).join('')}`
+      : '<p>상한을 넘는 파일 없음</p>';
+  if (!found()) checkBox.insertAdjacentHTML('beforeend', '<div id="found" role="group" aria-label="상한 점검 결과" aria-live="polite"></div>');
   if (found().innerHTML !== html) found().innerHTML = html;
   $('button', checkBox).setAttribute('aria-expanded', 'true');
 }
@@ -237,7 +237,7 @@ function mark(state, says, count = '') {
 async function inspect(load) {
   if (checking) return;
   checking = true;
-  mark('busy', '규칙서 점검 중');
+  mark('busy', '상한 점검 중');
   const turn = new Promise((done) => setTimeout(done, calm.matches ? 0 : 900)); // 적어도 한 바퀴
   try {
     const { text, data } = await load();
@@ -248,9 +248,9 @@ async function inspect(load) {
   await turn;
   checking = false;
   const n = overLimit(model).length;
-  if (trouble) mark('over', '규칙서를 점검하지 못함');
-  else if (n) mark('over', `상한을 넘는 규칙서 ${n}개`, n);
-  else mark('ok', '상한을 넘는 규칙서 없음');
+  if (trouble) mark('over', '상한을 점검하지 못함');
+  else if (n) mark('over', `상한을 넘는 파일 ${n}개`, n);
+  else mark('ok', '상한을 넘는 파일 없음');
   if (found()) showFound();
 }
 

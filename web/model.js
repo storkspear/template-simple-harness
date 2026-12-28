@@ -6,11 +6,18 @@ export const MODEL = { inherit: '기본 모델', haiku: 'Haiku', sonnet: 'Sonnet
 export const ruleCount = (list) => list.reduce((n, s) => n + s.count, 0);
 // 부를 때마다 통째로 읽히는 글이라 줄 수에 상한을 둔다. 넘은 파일을 한 번씩만 낸다.
 export function overLimit(model) {
-  const { core, job, team } = model.limits;
+  const { core, job, team, preload } = model.limits;
   const files = [{ go: CORE, label: '공통 규칙', file: 'harness/core.md', lines: model.coreLines, max: core }];
   for (const m of model.all) {
     const file = `harness/jobs/${m.job}.md`;
     if (!files.some((f) => f.file === file)) files.push({ go: m.id, label: m.label, file, lines: m.rulesLines, max: job });
+  }
+  // 미리 싣는 것은 직업마다 정하므로 같은 스킬도 직업마다 낸다. 하네스 밖의 스킬은 본문이 오지 않아 셀 수 없다.
+  const jobs = new Set();
+  for (const m of model.all) {
+    if (jobs.has(m.job)) continue;
+    jobs.add(m.job);
+    for (const s of m.skills) if (s.preload && s.body !== null) files.push({ go: `${m.id}/skill:${s.name}`, label: `${m.label} · 미리 실음`, file: `skills/${s.name}/SKILL.md`, lines: s.body.trimEnd().split('\n').length, max: preload });
   }
   for (const t of model.teams) if (t.sections.length) files.push({ go: t.go, label: `${t.name} 팀 규칙`, file: `harness/teams/${t.id}.md`, lines: t.rules.lines, max: team });
   return files.filter((f) => f.lines > f.max);
@@ -31,9 +38,12 @@ function coreSections(core) {
   return sections(text).map((s) => ({ ...s, title: s.title || '개요' }));
 }
 
+// 부를 때마다 실리는 것을 앞에 둔다. 두 칸에 다 적은 스킬은 build 와 같이 미리 싣는 것으로 본다.
+const joinSkills = (m) => [...m.preload.map((s) => ({ ...s, preload: true })), ...m.skills.filter((s) => !m.preload.some((p) => p.name === s.name))];
+
 export function build(data) {
   const teams = data.teams.map((c, i) => ({ ...c, key: `team${i}`, go: `@team-${c.id}`, sections: c.rules ? sections(c.rules.body) : [] }));
-  const all = teams.flatMap((team) => team.members.map((m) => ({ ...m, team, sections: sections(m.rules) })));
+  const all = teams.flatMap((team) => team.members.map((m) => ({ ...m, team, skills: joinSkills(m), sections: sections(m.rules) })));
   for (const m of all) m.nextMember = all.find((n) => n.job === m.next && n !== m) ?? null;
   for (const m of all) m.prev = all.filter((n) => n.nextMember === m);
   const byId = (id) => all.find((m) => m.id === id) ?? null;

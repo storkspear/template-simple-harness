@@ -1,6 +1,8 @@
 // 글자를 HTML 로 바꾸는 일. 파일에서 온 글은 모두 esc 를 거친다.
 export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 export const T = (s) => `<span class="t">${esc(s)}</span>`;
+// 필요할 때 읽는 스킬이 기본이라 표시는 미리 싣는 것에만 붙는다
+export const early = (s) => (s.preload ? `<span class="early" title="부를 때마다 본문 전체가 실림">${T('미리 실음')}</span>` : '');
 
 const PATHS = {
   sun: '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.3M8 13.2v1.3M1.5 8h1.3M13.2 8h1.3M3.4 3.4l.9.9M11.7 11.7l.9.9M12.6 3.4l-.9.9M4.3 11.7l-.9.9"/>',
@@ -32,6 +34,8 @@ const PATHS = {
   'job:analyst': '<path d="M2.5 13.5v-5M6.2 13.5V5M9.8 13.5V8M13.5 13.5V2.5"/>',
   'job:cs': '<path d="M2.5 9.5V8a5.5 5.5 0 0 1 11 0v1.5M2.5 8.8h2.3v4H2.5zM11.2 8.8h2.3v4h-2.3z"/>',
   'job:ops-sales': '<rect x="2" y="5" width="12" height="8.5" rx="1.5"/><path d="M5.5 5V2.8h5V5M2 9h12"/>',
+  'job:planner': '<path d="M3 2.5h10v11.5H3zM6 1.5h4v2H6zM5.5 7h5M5.5 10.5h3"/>',
+  'job:designer': '<path d="M8 2a6 6 0 1 0 0 12c1.3 0 1.6-.9 1.1-1.8-.5-1 .1-2 1.3-2H12a2 2 0 0 0 2-2C14 4.7 11.3 2 8 2zM5 8.2v.1M6.3 5.2v.1M9.8 5.2v.1"/>',
   'job:developer': '<path d="M5 4L1.5 8 5 12M11 4l3.5 4-3.5 4M9 3L7 13"/>',
   'job:qa': '<path d="M8 1.7l5.5 2v4.3c0 3.2-2.3 5.3-5.5 6.3-3.2-1-5.5-3.1-5.5-6.3V3.7zM5.5 8l1.9 1.9L10.7 6.3"/>',
 };
@@ -43,7 +47,7 @@ const cells = (line) => line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).m
 
 function table([head, , ...rows]) {
   const row = (tag) => (line) => `<tr>${cells(line).map((c) => `<${tag}>${inline(c)}</${tag}>`).join('')}</tr>`;
-  return `<table><thead>${row('th')(head)}</thead><tbody>${rows.map(row('td')).join('')}</tbody></table>`;
+  return `<div class="wide"><table><thead>${row('th')(head)}</thead><tbody>${rows.map(row('td')).join('')}</tbody></table></div>`;
 }
 
 // 규칙서와 스킬에 쓰는 만큼만 읽는 마크다운: 제목, 목록, 표, 코드, 문단

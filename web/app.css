@@ -69,7 +69,7 @@ button.node:hover { border-color: var(--act); }
 .node.main .badge { background: color-mix(in srgb, var(--on-act) 15%, transparent); }
 .node.ghost { border-style: dashed; border-color: var(--wire); box-shadow: none; color: var(--dim); }
 .node .say { font-size: 15px; font-weight: 500; color: var(--ink); }
-/* 규칙서 점검: 도는 중 · 이상 없음 · 상한을 넘은 파일 */
+/* 상한 점검: 도는 중 · 이상 없음 · 상한을 넘은 파일 */
 #check { position: relative; }
 #check:empty { display: none; }
 #check > button { display: flex; align-items: center; justify-content: center; gap: 4px; width: auto; min-width: 42px; padding: 0 10px; }
@@ -142,6 +142,13 @@ button.chip:hover :is(.t, svg), :is(.chip[aria-pressed=true], .chip[aria-expande
 .item.rest { border-style: dashed; color: var(--dim); }
 .head .n, .item .n { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--dim); font-variant-numeric: tabular-nums; }
 .item .n { font-size: 12px; font-weight: 500; }
+/* 미리 실음: 고른 상태에서는 그 바탕 위의 글자색을 따른다 */
+.early { flex: none; display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 5px; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); color: var(--skill); font-size: 11px; font-weight: 600; letter-spacing: 0; }
+.item .early { margin-left: auto; }
+.rows .row-name:has(.early) { display: flex; align-items: center; gap: 8px; }
+.row-name > .t { min-width: 0; overflow-x: clip; text-overflow: ellipsis; }
+.subject h3:has(.early) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+:is(.item, .list button):is([aria-pressed=true], [aria-current=true]) .early { color: inherit; }
 :is(.head, .item):hover { border-color: var(--kind); }
 :is(.head, .item)[aria-pressed=true] { background: var(--kind); border-color: var(--kind); color: var(--node); }
 :is(.head, .item)[aria-pressed=true] :is(svg.i, .n) { color: inherit; }
@@ -220,7 +227,7 @@ h1 { font-size: 15px; font-weight: 700; padding: 0 16px; }
 .rows button { display: flex; flex-direction: column; justify-content: center; gap: 2px; width: calc(100% + 24px); min-height: 60px; margin: 0 -12px; padding: 8px 12px; border-radius: 9px; }
 .rows button:hover { background: var(--soft); }
 .rows button:focus-visible { outline-offset: -2px; background: var(--soft); }
-.rows span { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rows button > span { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row-name { font-size: 15px; font-weight: 600; line-height: 22px; }
 .row-name i { margin-left: 8px; font-style: normal; font-size: 13px; font-weight: 400; color: var(--dim); }
 .row-about { font-size: 13px; line-height: 18px; color: var(--dim); }
@@ -240,9 +247,10 @@ h1 { font-size: 15px; font-weight: 700; padding: 0 16px; }
 .text :is(ul, ol) { padding-left: 20px; }
 .text li { margin-top: 4px; }
 .text li::marker { color: var(--dim); }
-.text :is(p, ul, ol, pre, table) + :is(p, ul, ol, pre, table) { margin-top: 10px; }
+.text :is(p, ul, ol, pre, .wide) + :is(p, ul, ol, pre, .wide) { margin-top: 10px; }
 .text code { padding: 1px 4px; border-radius: 4px; background: var(--soft); font: 12.5px var(--mono); overflow-wrap: anywhere; }
 .text pre { padding: 12px 14px; border-radius: 10px; background: var(--soft); font: 12.5px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.wide { overflow-x: auto; } /* 열이 많은 표는 상세를 넓히지 않고 그 안에서 옆으로 민다 */
 .text table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.55; }
 .text :is(th, td) { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 .text th { font-weight: 600; color: var(--dim); white-space: nowrap; }

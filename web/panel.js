@@ -1,5 +1,5 @@
 // 오른쪽 상세의 글. 탭(규칙서 · MCP · 스킬)은 위, 내용은 한 열.
-import { esc, icon, inline, jobIcon, md, sections, T } from './text.js';
+import { early, esc, icon, inline, jobIcon, md, sections, T } from './text.js';
 import { firstOf, IDLE, isLong, ruleCount } from './model.js';
 
 // 팀원은 직업으로 먼저 알아보고, 이름은 곁에 둔다
@@ -12,7 +12,7 @@ const section = (title, body, { count = 0, current = false } = {}) => `<section 
 const chapters = (list, current) => list.map((s, i) => section(s.title || '사용 시점', md(s.body), { count: s.count, current: i === current })).join('');
 
 // 지금 읽는 것의 이름. 배선도에서 고른 항목과 같은 색과 그림을 쓴다.
-const subject = (kind, name, title, sub) => `<div class="subject k-${kind}"><span class="badge">${icon(name)}</span><div class="two"><h3>${esc(title)}</h3>${sub === title ? '' : `<p>${esc(sub)}</p>`}</div></div>`;
+const subject = (kind, name, title, sub, mark = '') => `<div class="subject k-${kind}"><span class="badge">${icon(name)}</span><div class="two"><h3>${esc(title)}${mark}</h3>${sub === title ? '' : `<p>${esc(sub)}</p>`}</div></div>`;
 
 const mcpText = (s) => subject('mcp', 'plug', s.label, s.name)
   + section('사용 시점', `<p>${esc(s.use)}</p>`)
@@ -21,13 +21,13 @@ const mcpText = (s) => subject('mcp', 'plug', s.label, s.name)
     ? `<div class="who">${s.users.map((u) => `<button data-go="${esc(`${u.id}/mcp:${s.name}`)}">${jobIcon(u.job)}${who(u)}</button>`).join('')}</div>`
     : '<p>없음</p>', { count: s.users.length })
   + section('연결 설정', `<pre>${esc(JSON.stringify(s.config, null, 2))}</pre>`);
-const skillText = (s) => subject('skill', 'skill', s.name, s.body === null ? OUTSIDE : `skills/${s.name}/SKILL.md`)
+const skillText = (s) => subject('skill', 'skill', s.name, s.body === null ? OUTSIDE : `skills/${s.name}/SKILL.md`, early(s))
   + chapters(sections(s.body ?? ''));
 
 // 많을 때 먼저 여는 목록. 찾기는 app.js 가 줄을 숨기는 것으로 한다(한글을 쓰는 중에 입력란이 다시 그려지면 글자가 깨진다).
 const WORD = { mcp: 'MCP', skill: '스킬' };
 const finder = (kind, items) => `<div class="find"><label>${icon('search')}<input id="find" type="text" placeholder="${WORD[kind]} 찾기" aria-label="${WORD[kind]} 찾기" autocomplete="off" spellcheck="false"></label></div>
-  <ul class="rows k-${kind}">${items.map(([name, label, about]) => `<li><button data-tab="${esc(`${kind}:${name}`)}"><span class="row-name">${esc(label)}${label === name ? '' : `<i>${esc(name)}</i>`}</span>${about ? `<span class="row-about">${esc(about)}</span>` : ''}</button></li>`).join('')}</ul>
+  <ul class="rows k-${kind}">${items.map(([name, label, about, mark = '']) => `<li><button data-tab="${esc(`${kind}:${name}`)}"><span class="row-name">${mark ? T(label) : esc(label)}${label === name ? '' : `<i>${esc(name)}</i>`}${mark}</span>${about ? `<span class="row-about">${esc(about)}</span>` : ''}</button></li>`).join('')}</ul>
   <p class="none" role="status" hidden>찾는 ${kind === 'mcp' ? 'MCP 가' : '스킬이'} 없습니다.</p>`;
 
 const split = (tab) => { const i = tab.indexOf(':'); return i < 0 ? [tab, ''] : [tab.slice(0, i), tab.slice(i + 1)]; };
@@ -45,7 +45,7 @@ export function panel(model, selected, wanted) {
   const rules = m ? m.sections : team ? team.sections.map((s) => ({ ...s, count: 0 })) : model.coreSections;
   const lists = {
     mcp: mcp.map((s) => [s.name, s.label, s.use]),
-    skill: skills.map((s) => [s.name, s.name, s.body === null ? OUTSIDE : s.description]),
+    skill: skills.map((s) => [s.name, s.name, s.body === null ? OUTSIDE : s.description, early(s)]),
   };
 
   let [kind, name] = split(wanted);
@@ -82,6 +82,6 @@ export function panel(model, selected, wanted) {
     <nav class="tabs" aria-label="볼 것">${tabs.map(([t, i, s, n]) => `<button class="tab" data-tab="${esc(t)}" aria-current="${kindOf(t) === group}">${icon(i)}${T(s)}${n === undefined ? '' : `<span class="n">${T(n)}</span>`}</button>`).join('')}</nav>
     <div class="text" tabindex="0" aria-label="${esc(about[0])}">
       ${long && name ? `<button class="to-list" data-tab="${group}" data-back><span class="back">${icon('arrow')}</span>${T(WORD[group])}<span class="n">${T(list.length)}</span></button>` : ''}
-      ${list.length > 1 && !long ? `<div class="list k-${group}">${list.map(([n, s]) => `<button data-tab="${esc(`${group}:${n}`)}" aria-current="${n === name}">${T(s)}</button>`).join('')}</div>` : ''}
+      ${list.length > 1 && !long ? `<div class="list k-${group}">${list.map(([n, s, , mark = '']) => `<button data-tab="${esc(`${group}:${n}`)}" aria-current="${n === name}">${T(s)}${mark}</button>`).join('')}</div>` : ''}
       ${body}</div>` };
 }
