@@ -72,15 +72,18 @@ button.node:hover { border-color: var(--act); }
 /* 규칙서 점검: 도는 중 · 이상 없음 · 상한을 넘은 파일 */
 #check { position: relative; }
 #check:empty { display: none; }
-#check > button { display: flex; align-items: center; justify-content: center; gap: 7px; width: auto; min-width: 42px; padding: 0 10px; }
-.mark { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: var(--node); }
-.mark svg.i { width: 14px; height: 14px; stroke-width: 2.2; }
+#check > button { display: flex; align-items: center; justify-content: center; gap: 4px; width: auto; min-width: 42px; padding: 0 10px; }
+#check:has(> .ok) { background: var(--ok); border-color: var(--ok); }
+#check:has(> .over) { background: var(--warn); border-color: var(--warn); }
+#check > :is(.ok, .over) { color: var(--node); }
+#check > :is(.ok, .over):hover { background: color-mix(in srgb, var(--node) 6%, transparent); }
+.mark svg.i { width: 20px; height: 20px; stroke-width: 2.2; }
 .busy .mark { color: var(--act); }
-.busy .mark svg.i { width: 20px; height: 20px; stroke-width: 1.8; animation: turn .9s linear infinite; }
+.busy .mark svg.i { stroke-width: 1.8; animation: turn .9s linear infinite; }
 @keyframes turn { to { rotate: 360deg; } }
-.ok .mark { background: var(--ok); }
-.over .mark { background: var(--warn); }
-.over > .t { font-size: 14px; font-weight: 700; color: var(--warn); }
+.over svg.i { margin: 0 -8px; } /* 느낌표는 폭이 좁아 숫자와 함께 가운데에 오게 빈 곳을 뺀다 */
+#check > .over { gap: 7px; padding: 0 14px; }
+.over > .t { font-size: 15px; font-weight: 700; }
 #found { position: absolute; right: 0; top: 52px; width: 340px; max-height: min(420px, 70vh); overflow: auto; padding: 6px; border-radius: 12px; background: var(--node); border: 1px solid var(--line); box-shadow: 0 1px 2px #141b3314, 0 16px 36px -12px #141b3366; }
 #found p { padding: 11px 12px; font-size: 14px; line-height: 20px; }
 #found p b { margin-left: 5px; color: var(--warn); }
