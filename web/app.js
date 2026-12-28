@@ -445,6 +445,9 @@ try {
   try { start = decodeURIComponent(location.hash.slice(1)); } catch { /* 잘못 적은 주소 */ }
   const id = start.split('/')[0];
   if (exists(id)) { selected = id; tab = start.slice(id.length + 1) || 'rules'; }
+  // 팀 규칙은 팀원이 아니라 팀에서 본다
+  const { go } = model.byId(id)?.team ?? {};
+  if (tab === 'team' && model.teamOf(go)) selected = go;
   draw({ smooth: false });
   addEventListener('resize', () => draw({ smooth: false }));
 } catch (e) {

@@ -12,13 +12,12 @@ export function overLimit(model) {
     const file = `harness/jobs/${m.job}.md`;
     if (!files.some((f) => f.file === file)) files.push({ go: m.id, label: m.label, file, lines: m.rulesLines, max: job });
   }
-  for (const t of model.teams) if (t.sections.length) files.push({ go: t.go, label: `${t.name} 팀 규칙`, file: teamFile(t), lines: t.rules.lines, max: team });
+  for (const t of model.teams) if (t.sections.length) files.push({ go: t.go, label: `${t.name} 팀 규칙`, file: `harness/teams/${t.id}.md`, lines: t.rules.lines, max: team });
   return files.filter((f) => f.lines > f.max);
 }
 // 팀원 id 에는 @ 를 쓸 수 없어 겹치지 않는다
 export const CORE = '@core';
 export const IDLE = '@idle';
-export const teamFile = (t) => `harness/teams/${t.id}.md`;
 
 // MCP 와 스킬은 여섯 개까지 이름을 늘어놓고, 그보다 많으면 찾을 수 있는 목록을 먼저 연다
 export const isLong = (list) => list.length > 6;

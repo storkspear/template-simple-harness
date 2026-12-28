@@ -1,6 +1,6 @@
 // 오른쪽 상세의 글. 탭(규칙서 · MCP · 스킬)은 위, 내용은 한 열.
 import { esc, icon, inline, jobIcon, md, sections, T } from './text.js';
-import { firstOf, IDLE, isLong, ruleCount, teamFile } from './model.js';
+import { firstOf, IDLE, isLong, ruleCount } from './model.js';
 
 // 팀원은 직업으로 먼저 알아보고, 이름은 곁에 둔다
 const who = (m) => `${T(m.label)}<span class="n">${T(m.name)}</span>`;
@@ -31,36 +31,36 @@ const finder = (kind, items) => `<div class="find"><label>${icon('search')}<inpu
   <p class="none" role="status" hidden>찾는 ${kind === 'mcp' ? 'MCP 가' : '스킬이'} 없습니다.</p>`;
 
 const split = (tab) => { const i = tab.indexOf(':'); return i < 0 ? [tab, ''] : [tab.slice(0, i), tab.slice(i + 1)]; };
-// 규칙은 묶음(sec · tsec)마다 주소가 있다
-const BOOK = { sec: 'rules', tsec: 'team' };
-export const kindOf = (tab) => { const [kind] = split(tab); return BOOK[kind] ?? kind; };
+export const kindOf = (tab) => split(tab)[0].replace('sec', 'rules');
 
 // 없는 것을 가리키는 주소(#developer-1/mcp:없는것)면 있는 첫째로 바꾼 tab 을 함께 돌려준다
 export function panel(model, selected, wanted) {
   const m = model.byId(selected);
   const idle = selected === IDLE;
-  const team = m ? m.team : model.teamOf(selected);
+  const team = model.teamOf(selected);
   const core = !m && !idle && !team;
   const mcp = m ? model.catalog.filter((s) => m.mcp.some((v) => v.name === s.name)) : idle ? model.idle : [];
   const skills = m ? m.skills : core ? model.harnessSkills : [];
-  const books = { rules: m ? m.sections : core ? model.coreSections : [], team: (team?.sections ?? []).map((s) => ({ ...s, count: 0 })) };
+  // 팀 규칙은 파일 하나라 개수를 적지 않는다
+  const rules = m ? m.sections : team ? team.sections.map((s) => ({ ...s, count: 0 })) : model.coreSections;
   const lists = {
     mcp: mcp.map((s) => [s.name, s.label, s.use]),
     skill: skills.map((s) => [s.name, s.name, s.body === null ? OUTSIDE : s.description]),
   };
 
   let [kind, name] = split(wanted);
-  if (BOOK[kind] && !books[BOOK[kind]][name]) kind = BOOK[kind];
-  if (!BOOK[kind] && !(lists[kind] ?? books[kind])?.length) kind = idle ? 'mcp' : m || core ? 'rules' : 'team';
+  if (kind === 'sec' && !rules[name]) kind = 'rules';
+  if (idle || (kind !== 'sec' && !lists[kind]?.length)) kind = idle ? 'mcp' : 'rules';
+  if (team) kind = 'team';
   const long = Boolean(lists[kind]) && isLong(lists[kind]);
   if (lists[kind] && !lists[kind].some(([n]) => n === name)) name = long ? '' : lists[kind][0][0];
-  if (books[kind]) name = '';
+  if (kind === 'rules' || kind === 'team') name = '';
   const tab = name === '' ? kind : `${kind}:${name}`;
   const group = kindOf(tab);
 
   const tabs = [
-    (m || core) && ['rules', 'doc', m ? '규칙서' : '공통 규칙', ruleCount(books.rules)],
-    books.team.length && ['team', 'team', '팀 규칙'],
+    (m || core) && ['rules', 'doc', m ? '규칙서' : '공통 규칙', ruleCount(rules)],
+    team && ['team', 'team', '팀 규칙'],
     mcp.length && [firstOf('mcp', mcp), 'plug', 'MCP', mcp.length],
     skills.length && [firstOf('skill', skills), 'skill', '스킬', skills.length],
   ].filter(Boolean);
@@ -68,7 +68,7 @@ export function panel(model, selected, wanted) {
   const body = long && !name ? finder(group, list)
     : group === 'mcp' ? mcpText(mcp.find((s) => s.name === name))
     : group === 'skill' ? skillText(skills.find((s) => s.name === name))
-      : (m && group === 'team' ? subject('team', 'team', `${team.name} 팀 규칙`, teamFile(team)) : '') + chapters(books[group], BOOK[kind] ? Number(name) : -1);
+      : chapters(rules, kind === 'sec' ? Number(name) : -1);
   const about = m ? [m.label, `${m.name} · ${m.team.name}`] : idle ? ['안 쓰는 MCP', '아무에게도 붙지 않음'] : core ? ['공통 규칙', '모든 팀원'] : [team.name, `팀원 ${team.members.length}명`];
   const jumps = m ? [
     ...m.prev.map((p) => `<button data-go="${p.id}"><span class="back">${icon('arrow')}</span>${who(p)}</button>`),

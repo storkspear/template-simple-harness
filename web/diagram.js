@@ -17,8 +17,7 @@ const ME_RIGHT = 92;
 const CHIPS_W = 404;
 const LABEL_W = NODE_W - 76; // 이보다 긴 직업 이름은 두 줄로 쓴다
 const ROW_H = NODE_H + 12 + 28; // 상자 + 그 밑의 표시
-const BRANCH_W = [250, 250, 278];
-const BRANCH_W4 = [186, 186, 206, 184]; // 네 갈래일 때: 규칙서 · 팀 규칙 · MCP · 스킬
+const BRANCH_W = { rules: 250, mcp: 250, skill: 278 };
 const BRANCH_CAP = 6;
 
 const pen = document.createElement('canvas').getContext('2d');
@@ -60,10 +59,8 @@ function detour([x1, y1], [x2, y2], isOpen) {
   return rounded([[x1, y1], ...down, [x2 - 14, lane], [x2 - 14, y2], [x2, y2]]);
 }
 
-const parts = (list, kind) => list.map((s, i) => ({ go: `${kind}:${i}`, label: s.title.replaceAll('`', '') || '개요', count: s.count }));
 const branchesOf = (m) => [
-  { kind: 'rules', icon: 'doc', label: '규칙서', count: ruleCount(m.sections), go: 'rules', items: parts(m.sections, 'sec') },
-  { kind: 'team', icon: 'team', label: '팀 규칙', go: 'team', items: parts(m.team.sections, 'tsec').map((s) => ({ ...s, count: 0 })) },
+  { kind: 'rules', icon: 'doc', label: '규칙서', count: ruleCount(m.sections), go: 'rules', items: m.sections.map((s, i) => ({ go: `sec:${i}`, label: s.title.replaceAll('`', '') || '개요', count: s.count })) },
   { kind: 'mcp', icon: 'plug', label: 'MCP', count: m.mcp.length, go: firstOf('mcp', m.mcp), items: m.mcp.map((s) => ({ go: `mcp:${s.name}`, label: s.label })) },
   { kind: 'skill', icon: 'skill', label: '스킬', count: m.skills.length, go: firstOf('skill', m.skills), items: m.skills.map((s) => ({ go: `skill:${s.name}`, label: s.name })) },
 ].filter((b) => b.items.length);
@@ -111,16 +108,15 @@ export function diagram(model, open) {
     const r = 8;
     let bx = TEAM_X + PAD;
     let most = 0;
-    const branches = branchesOf(m);
-    for (const [i, b] of branches.entries()) {
-      const w = (branches.length > 3 ? BRANCH_W4 : BRANCH_W)[i];
+    for (const b of branchesOf(m)) {
+      const w = BRANCH_W[b.kind];
       const mid = bx + w / 2;
       const s = Math.sign(mid - stem);
       const start = `M${stem} ${y + NODE_H}V${turn - r}`;
       wires.push(`<path class="bus on" d="${Math.abs(mid - stem) < 2 * r
         ? `${start}C${stem} ${turn} ${mid} ${turn} ${mid} ${turn + r}V${headY}`
         : `${start}Q${stem} ${turn} ${stem + s * r} ${turn}H${mid - s * r}Q${mid} ${turn} ${mid} ${turn + r}V${headY}`}"/>`);
-      nodes.push(`<button class="head k-${b.kind}" data-kind="${b.kind}" data-go="${esc(`${m.id}/${b.go}`)}" ${at(bx, headY, w)}>${icon(b.icon)}${T(b.label)}${b.count ? `<span class="n">${T(b.count)}</span>` : ''}</button>`);
+      nodes.push(`<button class="head k-${b.kind}" data-kind="${b.kind}" data-go="${esc(`${m.id}/${b.go}`)}" ${at(bx, headY, w)}>${icon(b.icon)}${T(b.label)}<span class="n">${T(b.count)}</span></button>`);
       const over = b.items.length > BRANCH_CAP;
       const shown = over ? b.items.slice(0, BRANCH_CAP) : b.items;
       shown.forEach((item, i) => {
