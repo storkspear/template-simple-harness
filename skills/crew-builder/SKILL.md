@@ -15,6 +15,11 @@ description: 크루, 크루원, 직업을 말로 만들고 고치고 뺀다. 「
 ## 크루와 크루원: `harness/crews.json`
 `{ "id": "sns-writer-2", "name": "이름", "job": "sns-writer" }` 를 크루의 `members` 에 더합니다. `id` 는 영문 소문자 · 숫자 · `-` 이고 겹치면 안 됩니다. 크루도 `{ "id", "name", "members": [] }` 로 더합니다. 크루원을 빼도 직업 파일은 남겨 둡니다.
 
+## 견본 크루 넣기
+「견본 크루 다섯 개를 넣어 줘」, 「견본에서 마케팅만 넣어 줘」처럼 말하면 묻지 않고 바로 합니다.
+1. `harness/crews.sample.json` 에서 말한 크루를 그대로 `harness/crews.json` 의 `crews` 에 더합니다. 이미 있는 크루와 크루원 `id` 는 건너뛰고, 원래 있던 것은 고치지 않습니다.
+2. 직업 파일은 이미 `harness/jobs/` 에 있으니 만들지 않습니다. build 하고 들어간 크루를 한 줄씩 알려 줍니다.
+
 ## 직업: `harness/jobs/<직업>.md`
 ```
 ---

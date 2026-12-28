@@ -24,7 +24,7 @@ export function parseJob(text) {
     const list = /^\[(.*)\]$/.exec(value);
     meta[kv[1]] = list ? list[1].split(',').map((s) => s.trim()).filter(Boolean) : value.replace(/^(["'])(.*)\1$/, '$2');
   }
-  return { ...meta, body: m[2].trim() };
+  return { ...meta, auto_next: meta.auto_next === 'true', body: m[2].trim() };
 }
 
 export function readHarness(repo = REPO) {
@@ -99,7 +99,7 @@ export function coreWithRoutes(h) {
     const job = h.jobs[id];
     const who = members.filter((m) => m.job === id).map((m) => `${m.id}(${m.name})`).join(', ');
     const next = members.find((m) => m.job === job.next)?.id;
-    return `| ${cell(job.when)} | ${cell(who)} | ${next ? next + (job.auto_next === 'true' ? ' (자동)' : '') : '없음'} |`;
+    return `| ${cell(job.when)} | ${cell(who)} | ${next ? next + (job.auto_next ? ' (자동)' : '') : '없음'} |`;
   });
   if (!rows.length) rows.push('| 아직 크루원이 없습니다. 모두 직접 합니다 | 없음 | 없음 |');
   const table = ['| 이런 일 | 누구(에이전트) | 다음 |', '|---|---|---|', ...rows].join('\n');

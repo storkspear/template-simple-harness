@@ -1,0 +1,24 @@
+{
+  "crews": [
+    { "id": "marketing", "name": "마케팅", "members": [
+      { "id": "ad-video-1", "name": "가람", "job": "ad-video" },
+      { "id": "sns-writer-1", "name": "하나", "job": "sns-writer" }
+    ] },
+    { "id": "community", "name": "커뮤니티", "members": [
+      { "id": "curator-1", "name": "새롬", "job": "curator" },
+      { "id": "community-1", "name": "다정", "job": "community" }
+    ] },
+    { "id": "channel", "name": "채널 관리", "members": [
+      { "id": "comments-1", "name": "소라", "job": "comments" },
+      { "id": "analyst-1", "name": "슬기", "job": "analyst" }
+    ] },
+    { "id": "operations", "name": "운영", "members": [
+      { "id": "cs-1", "name": "보람", "job": "cs" },
+      { "id": "ops-sales-1", "name": "나래", "job": "ops-sales" }
+    ] },
+    { "id": "development", "name": "개발", "members": [
+      { "id": "developer-1", "name": "한별", "job": "developer" },
+      { "id": "qa-1", "name": "아름", "job": "qa" }
+    ] }
+  ]
+}
