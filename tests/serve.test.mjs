@@ -80,7 +80,7 @@ test('API 모양: format 7번의 키만, 값은 파일 그대로', async (t) => 
   }
   const dev = members.find((m) => m.job === 'developer');
   assert.deepEqual([dev.label, dev.next, dev.auto_next, dev.model, dev.mcp[0].name], ['개발자', 'qa', true, 'inherit', 'context7']);
-  assert.match(dev.rules, /^## 맡은 일/);
+  assert.match(dev.rules, /^## 담당 업무/);
 });
 
 test('요청마다 새로 읽음: 크루를 비우거나 설치하면 다음 요청에 보임', async (t) => {

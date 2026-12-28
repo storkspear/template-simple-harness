@@ -258,8 +258,8 @@ test('잘못 적은 구성은 어디인지 알리고 아무것도 바꾸지 않�
 });
 
 test('직업 설정 읽기: 뒤 설명은 떼고 해시태그와 콜론은 남김, CRLF 는 읽는 쪽에서 맞춤', () => {
-  const job = parseJob('---\nwhen: 글과 #해시태그: 쓸 때   # 설명\nnext: 없음            # 다음 직업\nmcp: [a, b]  # 목록\nskills: []\n---\n## 맡은 일\n');
-  assert.deepEqual(job, { when: '글과 #해시태그: 쓸 때', next: '없음', mcp: ['a', 'b'], skills: [], auto_next: false, body: '## 맡은 일' });
+  const job = parseJob('---\nwhen: 글과 #해시태그: 쓸 때   # 설명\nnext: 없음            # 다음 직업\nmcp: [a, b]  # 목록\nskills: []\n---\n## 담당 업무\n');
+  assert.deepEqual(job, { when: '글과 #해시태그: 쓸 때', next: '없음', mcp: ['a', 'b'], skills: [], auto_next: false, body: '## 담당 업무' });
 });
 
 test('견본: 비운 뒤 crews.sample.json 을 그대로 옮기면 5개 크루 10명이 설치되고, auto_next 는 boolean', (t) => {
