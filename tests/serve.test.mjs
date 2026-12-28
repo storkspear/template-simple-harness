@@ -1,0 +1,152 @@
+// 화면 서버. 임시 HOME 과 레포 사본에서 실제 프로세스로 켜서 본다. 실행: node --test
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+async function setup(t) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'simple-harness-')));
+  const repo = path.join(root, '레포 사본');
+  for (const d of ['harness', 'skills', 'tools']) fs.cpSync(path.join(SRC, d), path.join(repo, d), { recursive: true });
+  fs.mkdirSync(path.join(repo, 'web'));
+  fs.writeFileSync(path.join(repo, 'web', 'index.html'), '<!doctype html><title>화면</title>');
+  fs.mkdirSync(path.join(repo, 'web-private'));
+  fs.writeFileSync(path.join(repo, 'web-private', 'x.txt'), 'SECRET');
+  const home = path.join(root, 'home');
+  fs.mkdirSync(home);
+  const env = { ...process.env, SIMPLE_HARNESS_HOME: home };
+  const child = spawn(process.execPath, [path.join(repo, 'tools', 'serve.mjs')], { env });
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) await new Promise((done) => { child.once('exit', done); child.kill(); });
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+  const port = await new Promise((done, fail) => {
+    let out = '';
+    const timer = setTimeout(() => fail(new Error(`서버가 뜨지 않음: ${out}`)), 8000);
+    for (const s of [child.stdout, child.stderr]) s.on('data', (d) => {
+      out += d;
+      const m = /http:\/\/127\.0\.0\.1:(\d+)/.exec(out);
+      if (m) { clearTimeout(timer); done(Number(m[1])); }
+    });
+    child.once('exit', () => { clearTimeout(timer); fail(new Error(`서버가 꺼짐: ${out}`)); });
+  });
+  // fetch 는 ../ 를 미리 접어 버리므로 경로를 그대로 보내는 http.request 를 쓴다.
+  const call = (url, { method = 'GET', headers } = {}) => new Promise((done, fail) => {
+    const req = http.request({ host: '127.0.0.1', port, path: url, method, headers, agent: false }, (res) => {
+      let body = '';
+      res.setEncoding('utf8').on('data', (d) => { body += d; }).on('end', () => done({ status: res.statusCode, headers: res.headers, body }));
+    });
+    req.on('error', fail).end();
+  });
+  const api = async () => JSON.parse((await call('/api/harness')).body);
+  const edit = (rel, fn) => { const f = path.join(repo, 'harness', rel); fs.writeFileSync(f, fn(fs.readFileSync(f, 'utf8'))); };
+  const install = () => assert.equal(spawnSync(process.execPath, [path.join(repo, 'tools', 'install.mjs')], { env }).status, 0);
+  return { root, repo, home, port, call, api, edit, install };
+}
+const snap = (dir) => Object.fromEntries(fs.readdirSync(dir, { recursive: true }).sort().map((r) => {
+  const f = path.join(dir, r);
+  return [r, fs.statSync(f).isDirectory() ? 'dir' : fs.readFileSync(f).toString('base64')];
+}));
+const connects = (host, port) => new Promise((done) => {
+  const s = net.connect({ host, port, timeout: 2000 });
+  const end = (ok) => { s.destroy(); done(ok); };
+  s.once('connect', () => end(true)).once('error', () => end(false)).once('timeout', () => end(false));
+});
+
+test('API 모양: format 7번의 키만, 값은 파일 그대로', async (t) => {
+  const x = await setup(t);
+  const r = await x.call('/api/harness');
+  assert.equal(r.status, 200);
+  assert.match(r.headers['content-type'], /^application\/json/);
+  assert.equal(r.headers['cache-control'], 'no-store');
+  const d = JSON.parse(r.body);
+  assert.deepEqual(Object.keys(d), ['core', 'crews', 'installed']);
+  assert.equal(d.core, fs.readFileSync(path.join(x.repo, 'harness/core.md'), 'utf8'));
+  assert.equal(d.installed, false);
+  const crews = JSON.parse(fs.readFileSync(path.join(x.repo, 'harness/crews.json'), 'utf8')).crews;
+  assert.deepEqual(d.crews.map((c) => [c.id, c.name, c.members.map((m) => [m.id, m.name, m.job])]), crews.map((c) => [c.id, c.name, c.members.map((m) => [m.id, m.name, m.job])]));
+  const members = d.crews.flatMap((c) => c.members);
+  for (const m of members) {
+    assert.deepEqual(Object.keys(m), ['id', 'name', 'job', 'label', 'when', 'next', 'auto_next', 'model', 'mcp', 'skills', 'rules']);
+    assert.equal(typeof m.auto_next, 'boolean');
+    for (const s of m.mcp) assert.deepEqual(Object.keys(s), ['name', 'label', 'use']); // config(명령, 환경 변수 이름)는 내보내지 않는다
+  }
+  const dev = members.find((m) => m.job === 'developer');
+  assert.deepEqual([dev.label, dev.next, dev.auto_next, dev.model, dev.mcp[0].name], ['개발자', 'qa', true, 'inherit', 'context7']);
+  assert.match(dev.rules, /^## 맡은 일/);
+});
+
+test('요청마다 새로 읽음: 크루를 비우거나 설치하면 다음 요청에 보임', async (t) => {
+  const x = await setup(t);
+  assert.ok((await x.api()).crews.length > 0);
+  x.edit('crews.json', () => '{ "crews": [] }');
+  assert.deepEqual((await x.api()).crews, []);
+  x.edit('crews.json', () => '{ "crews": [ { "id": "empty", "name": "빈 크루" } ] }');
+  assert.deepEqual((await x.api()).crews, [{ id: 'empty', name: '빈 크루', members: [] }]);
+  x.install();
+  assert.equal((await x.api()).installed, true);
+});
+
+test('읽기 실패: 500 과 까닭을 내고, 고치면 다시 켜지 않아도 됨', async (t) => {
+  const x = await setup(t);
+  const good = fs.readFileSync(path.join(x.repo, 'harness/crews.json'), 'utf8');
+  x.edit('crews.json', () => '{ "crews": [');
+  const r = await x.call('/api/harness');
+  assert.equal(r.status, 500);
+  assert.match(JSON.parse(r.body).error, /crews\.json/);
+  x.edit('crews.json', () => good);
+  assert.equal((await x.call('/api/harness')).status, 200);
+});
+
+test('127.0.0.1 에서만 듣고, 다른 이름의 Host 는 거절', async (t) => {
+  const x = await setup(t);
+  assert.equal(await connects('127.0.0.1', x.port), true);
+  const others = Object.values(os.networkInterfaces()).flat().filter((a) => !a.internal && a.family === 'IPv4').map((a) => a.address);
+  for (const host of ['::1', ...others]) assert.equal(await connects(host, x.port), false, host);
+  if (!others.length) t.diagnostic('바깥 주소가 없는 컴퓨터라 ::1 만 확인함');
+  assert.equal((await x.call('/api/harness', { headers: { host: `evil.example:${x.port}` } })).status, 403);
+  assert.equal((await x.call('/api/harness', { headers: { host: `localhost:${x.port}` } })).status, 200);
+});
+
+test('쓰는 메서드는 405, 어떤 요청도 파일을 바꾸지 않음', async (t) => {
+  const x = await setup(t);
+  const before = snap(x.root);
+  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) {
+    for (const url of ['/api/harness', '/', '/index.html']) {
+      const r = await x.call(url, { method });
+      assert.deepEqual([r.status, r.headers.allow], [405, 'GET, HEAD'], `${method} ${url}`);
+    }
+  }
+  assert.equal((await x.call('/api/harness')).status, 200);
+  const head = await x.call('/', { method: 'HEAD' });
+  assert.deepEqual([head.status, head.body], [200, '']);
+  assert.deepEqual(snap(x.root), before);
+});
+
+test('화면 파일은 web/ 안에서만', async (t) => {
+  const x = await setup(t);
+  const home = await x.call('/?v=1');
+  assert.deepEqual([home.status, home.headers['content-type']], [200, 'text/html; charset=utf-8']);
+  assert.match(home.body, /화면/);
+  for (const url of ['/../harness/core.md', '/%2e%2e/harness/core.md', '/..%2fharness%2fcore.md', '/..%5charness%5ccore.md', '/../web-private/x.txt', '/..%2fweb-private/x.txt', '//etc/hosts', '/index.html%00', '/없음.js'.replace('없음', '%EC%97%86'), '/none.js', '/%zz']) {
+    const r = await x.call(url);
+    assert.equal(r.status, 404, url);
+    assert.doesNotMatch(r.body, /SECRET|크루/, url);
+  }
+});
+
+test('4780 이 쓰는 중이면 다음 번호', async (t) => {
+  const busy = net.createServer();
+  await new Promise((done) => busy.once('error', done).listen(4780, '127.0.0.1', done)); // 이미 누가 쓰고 있어도 조건은 같다
+  t.after(() => busy.close());
+  const x = await setup(t);
+  assert.ok(x.port > 4780, String(x.port));
+  assert.equal((await x.call('/api/harness')).status, 200);
+});
