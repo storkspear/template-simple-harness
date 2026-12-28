@@ -38,12 +38,12 @@ async function setup(t) {
     child.once('exit', () => { clearTimeout(timer); fail(new Error(`서버가 꺼짐: ${out}`)); });
   });
   // fetch 는 ../ 를 미리 접어 버리므로 경로를 그대로 보내는 http.request 를 쓴다.
-  const call = (url, { method = 'GET', headers } = {}) => new Promise((done, fail) => {
+  const call = (url, { method = 'GET', headers, body: sent } = {}) => new Promise((done, fail) => {
     const req = http.request({ host: '127.0.0.1', port, path: url, method, headers, agent: false }, (res) => {
       let body = '';
       res.setEncoding('utf8').on('data', (d) => { body += d; }).on('end', () => done({ status: res.statusCode, headers: res.headers, body }));
     });
-    req.on('error', fail).end();
+    req.on('error', fail).end(sent);
   });
   const api = async () => JSON.parse((await call('/api/harness')).body);
   const edit = (rel, fn) => { const f = path.join(repo, 'harness', rel); fs.writeFileSync(f, fn(fs.readFileSync(f, 'utf8'))); };
@@ -181,4 +181,85 @@ test('4780 이 쓰는 중이면 다음 번호', async (t) => {
   const x = await setup(t);
   assert.ok(x.port > 4780, String(x.port));
   assert.equal((await x.call('/api/harness')).status, 200);
+});
+
+const post = (x, body, headers = {}) => x.call('/api/model', { method: 'POST', headers: { origin: `http://127.0.0.1:${x.port}`, 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+const agent = (x, id) => fs.readFileSync(path.join(x.home, '.claude', 'agents', `${id}.md`), 'utf8');
+
+test('모델 바꾸기: 그 직업 파일의 model 값만 바뀌고 나머지는 바이트까지 그대로', async (t) => {
+  const x = await setup(t);
+  const file = path.join(x.repo, 'harness/jobs/qa.md');
+  const body = '## 담당 업무\r\nmodel: haiku\r\n---\r\nmodel: haiku';
+  const text = (model) => `\uFEFF---\r\nlabel: 검수\r\nwhen: 볼 때\r\n# model: haiku\r\nmodel: ${model}  # 메모: model: haiku\r\nmcp: []\r\nskills: []\r\n---\r\n${body}`;
+  fs.writeFileSync(file, Buffer.concat([Buffer.from(text('inherit')), Buffer.from([0x0A, 0xFF, 0xFE])])); // 끝에 UTF-8 이 아닌 바이트
+  const before = snap(x.root);
+  for (const model of ['opus', 'haiku', 'sonnet', 'inherit', 'opus']) {
+    const r = await post(x, { job: 'qa', model });
+    assert.equal(r.status, 200, r.body);
+    assert.equal(JSON.parse(r.body).crews.flatMap((c) => c.members).find((m) => m.job === 'qa').model, model);
+    assert.deepEqual(fs.readFileSync(file), Buffer.concat([Buffer.from(text(model)), Buffer.from([0x0A, 0xFF, 0xFE])]));
+  }
+  const after = snap(x.root);
+  assert.deepEqual(Object.keys(after), Object.keys(before));
+  assert.deepEqual(Object.keys(after).filter((k) => after[k] !== before[k]), [path.relative(x.root, file)]); // 설치 전이면 HOME 에 아무것도 만들지 않는다
+});
+
+test('모델 바꾸기: 설치되어 있으면 그 직업의 에이전트 파일에 반영', async (t) => {
+  const x = await setup(t);
+  x.edit('crews.json', (s) => JSON.stringify({ crews: [...JSON.parse(s).crews, { id: 'more', name: '둘째', members: [{ id: 'qa-2', name: '둘', job: 'qa' }] }] }));
+  x.install();
+  const before = agent(x, 'qa-1');
+  const others = () => { const all = snap(x.home); for (const k of Object.keys(all)) if (/qa-\d\.md$/.test(k)) delete all[k]; return all; };
+  const rest = others();
+  assert.doesNotMatch(before, /^model:/m);
+  assert.equal((await post(x, { job: 'qa', model: 'haiku' })).status, 200);
+  for (const id of ['qa-1', 'qa-2']) assert.match(agent(x, id), /^model: haiku$/m);
+  assert.deepEqual(others(), rest);
+  assert.equal((await post(x, { job: 'qa', model: 'inherit' })).status, 200);
+  assert.equal(agent(x, 'qa-1'), before);
+});
+
+test('모델 바꾸기: 다른 폴더의 하네스가 설치된 HOME 은 건드리지 않음', async (t) => {
+  const x = await setup(t);
+  x.install();
+  const manifest = path.join(x.home, '.claude/simple-harness/manifest.json');
+  fs.writeFileSync(manifest, JSON.stringify({ ...JSON.parse(fs.readFileSync(manifest, 'utf8')), repo: path.join(x.root, '다른 곳') }));
+  const before = snap(x.home);
+  assert.equal((await post(x, { job: 'qa', model: 'haiku' })).status, 200);
+  assert.deepEqual(snap(x.home), before);
+});
+
+test('모델 바꾸기: 허용하지 않은 값 · 없는 직업 · 다른 곳에서 온 요청은 거절하고 아무것도 바꾸지 않음', async (t) => {
+  const x = await setup(t);
+  x.install();
+  const before = snap(x.root);
+  const ok = { job: 'qa', model: 'haiku' };
+  for (const bad of [{ job: 'qa', model: 'gpt' }, { job: 'qa', model: 'haiku\nmcp: [notion]' }, { job: 'qa', model: ['haiku'] }, { job: 'qa' }, { job: 'none', model: 'haiku' }, { job: '../jobs/qa', model: 'haiku' }, { job: '../core', model: 'haiku' }, { job: 'constructor', model: 'haiku' }, { job: ['qa'], model: 'haiku' }, [], null, 1, '{', '', JSON.stringify({ ...ok, pad: 'x'.repeat(2000) })]) {
+    const r = await post(x, bad);
+    assert.equal(r.status, 400, JSON.stringify(bad));
+    assert.ok(JSON.parse(r.body).error);
+  }
+  for (const [headers, status] of [[{ origin: 'http://evil.example' }, 403], [{ origin: `http://127.0.0.1:${x.port + 1}` }, 403], [{ origin: `https://127.0.0.1:${x.port}` }, 403], [{ origin: 'null' }, 403], [{ origin: `http://evil.example:${x.port}`, host: `evil.example:${x.port}` }, 403], [{ 'content-type': 'text/plain' }, 415], [{ 'content-type': 'application/x-www-form-urlencoded' }, 415], [{ 'content-type': 'text/plain; application/json' }, 415]]) {
+    assert.equal((await post(x, ok, headers)).status, status, JSON.stringify(headers));
+  }
+  assert.equal((await x.call('/api/model', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(ok) })).status, 403); // Origin 이 없음
+  for (const method of ['GET', 'PUT', 'DELETE', 'OPTIONS']) {
+    const r = await x.call('/api/model', { method });
+    assert.deepEqual([r.status, r.headers.allow], [405, 'POST'], method);
+  }
+  assert.deepEqual(snap(x.root), before);
+  assert.equal((await post(x, ok, { origin: `http://localhost:${x.port}`, host: `localhost:${x.port}`, 'content-type': 'application/json; charset=utf-8' })).status, 200);
+});
+
+test('모델 바꾸기: 에이전트 파일에 반영하지 못하면 규칙서도 되돌리고 까닭을 냄', async (t) => {
+  const x = await setup(t);
+  x.install();
+  // 설치한 뒤 더한 크루원의 id 가 사용자의 에이전트와 겹치는 경우
+  x.edit('crews.json', (s) => s.replace('"qa-1"', '"mine"'));
+  fs.writeFileSync(path.join(x.home, '.claude/agents/mine.md'), '내 것');
+  const before = snap(x.root);
+  const r = await post(x, { job: 'qa', model: 'haiku' });
+  assert.equal(r.status, 500);
+  assert.match(JSON.parse(r.body).error, /mine\.md/);
+  assert.deepEqual(snap(x.root), before);
 });

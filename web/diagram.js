@@ -79,15 +79,17 @@ export function diagram(model, open) {
     const more = rest ? `+${rest}` : '';
     wires.push(`<path class="leg" data-wire="of:${of}" d="M${x + 14} ${y - 14}V${y}"/>`);
     const inner = `${icon(name)}${T(label)}${more ? `<span class="more">${T(more)}</span>` : ''}`;
-    nodes.push(go
-      ? `<button class="chip ${kind}" data-key="${of}:${kind}${y}" data-go="${esc(go)}" data-of="${of}" aria-label="${esc(title)}" title="${esc(title)}" ${at(x, y)}>${inner}</button>`
-      : `<span class="chip ${kind}" data-key="${of}:${kind}" data-of="${of}" ${at(x, y)}>${inner}</span>`);
+    nodes.push(`<button class="chip ${kind}" data-key="${of}:${kind}${y}" data-go="${esc(go)}" data-of="${of}" aria-label="${esc(title)}" title="${esc(title)}" ${at(x, y)}>${inner}</button>`);
     return x + chipWidth(label, more) + 6;
   };
 
   // 붙은 것은 첫째 이름과 나머지 개수만. 자리가 모자라면 개수만 적는다.
   function chips(m, x, y) {
-    let cx = chip({ of: m.id, x: x + 8, y, kind: 'model', name: 'chip', label: MODEL[m.model] });
+    const label = MODEL[m.model];
+    const says = `${m.label}의 모델: ${label}. 눌러서 바꾸기`;
+    wires.push(`<path class="leg" data-wire="of:${m.id}" d="M${x + 22} ${y - 14}V${y}"/>`);
+    nodes.push(`<button class="chip model" data-key="${m.id}:model" data-model="${m.id}" data-of="${m.id}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(says)}" title="${esc(says)}" ${at(x + 8, y)}>${icon('chip')}${T(label)}<span class="down">${icon('down')}</span></button>`);
+    let cx = x + 8 + chipWidth(label) + 13 + 6;
     if (m === open) return;
     for (const [kind, name, word, list] of [['mcp', 'plug', 'MCP', m.mcp], ['skill', 'skill', '스킬', m.skills]]) {
       if (!list.length) continue;

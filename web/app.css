@@ -69,6 +69,17 @@ button.node:hover { border-color: var(--act); }
 .node.main .badge { background: color-mix(in srgb, var(--on-act) 15%, transparent); }
 .node.ghost { border-style: dashed; border-color: var(--wire); box-shadow: none; color: var(--dim); }
 .node .say { font-size: 15px; font-weight: 500; color: var(--ink); }
+/* 모델 고르기 */
+#menu { position: fixed; z-index: 10; width: 232px; padding: 6px; border-radius: 12px; background: var(--node); border: 1px solid var(--line); box-shadow: 0 1px 2px #141b3314, 0 16px 36px -12px #141b3366; }
+#menu button { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 40px; padding: 0 12px; border-radius: 8px; font-size: 14px; font-weight: 500; }
+#menu button:hover, #menu button:focus-visible { background: var(--soft); }
+#menu button:focus-visible { outline-offset: -2px; }
+#menu [aria-checked=true] { color: var(--model); font-weight: 700; }
+#menu[aria-busy=true] button { opacity: .5; cursor: progress; }
+#menu p { padding: 8px 12px; font-size: 13px; line-height: 19px; color: var(--dim); }
+#menu b { display: block; font-size: 14px; color: var(--ink); }
+#menu .bad { max-height: 160px; overflow: auto; margin-top: 6px; border-top: 1px solid var(--line); color: var(--hot); white-space: pre-line; overflow-wrap: anywhere; }
+
 /* 나: 사람은 원, 크루원은 카드 */
 .me { position: absolute; display: flex; flex-direction: column; align-items: center; text-align: center; transition: opacity .25s; }
 .face { position: relative; width: 80px; height: 80px; margin-bottom: 14px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 4px var(--bg), 0 0 0 6px var(--ink), var(--shadow); }
@@ -93,8 +104,9 @@ button.node:hover { border-color: var(--act); }
 .chip.off { border-style: dashed; }
 .chip .more { display: flex; align-items: center; align-self: stretch; margin-left: 1px; padding-left: 6px; border-left: 1px solid color-mix(in srgb, currentColor 45%, transparent); font-weight: 700; }
 .chip .more .t { color: currentColor; }
-button.chip:hover, .chip[aria-pressed=true] { background: currentColor; }
-button.chip:hover :is(.t, svg), .chip[aria-pressed=true] :is(.t, svg) { color: var(--node); }
+.chip .down { margin: 0 -3px; opacity: .8; }
+button.chip:hover, .chip[aria-pressed=true], .chip[aria-expanded=true] { background: currentColor; }
+button.chip:hover :is(.t, svg), :is(.chip[aria-pressed=true], .chip[aria-expanded=true]) :is(.t, svg) { color: var(--node); }
 
 .head, .item { position: absolute; display: flex; align-items: center; gap: 8px; background: var(--node); }
 .head { height: 36px; padding: 0 12px; border-radius: 10px; border: 2px solid var(--kind); font-size: 14px; font-weight: 700; box-shadow: var(--shadow); }

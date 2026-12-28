@@ -1,7 +1,7 @@
 // 서버가 준 값을 화면이 쓰기 좋게 잇는다: 앞뒤 크루원, 크루, 안 쓰는 MCP
 import { sections } from './text.js';
 
-export const MODEL = { sonnet: 'Sonnet', haiku: 'Haiku', inherit: '기본 모델' };
+export const MODEL = { inherit: '기본 모델', haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus' };
 // 크루원 id 에는 @ 를 쓸 수 없어 겹치지 않는다
 export const CORE = '@core';
 export const IDLE = '@idle';

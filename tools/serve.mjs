@@ -1,12 +1,13 @@
-// 구성 보기 화면의 서버. 이 컴퓨터(127.0.0.1)에서만 열리고, 파일을 읽기만 한다. 실행: node tools/serve.mjs
+// 구성 보기 화면의 서버. 이 컴퓨터(127.0.0.1)에서만 열린다. 쓰는 것은 직업의 model 한 줄뿐이다. 실행: node tools/serve.mjs
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { REPO, readHarness } from './lib/harness.mjs';
-import { readManifest } from './lib/files.mjs';
+import { MODELS, REPO, readHarness } from './lib/harness.mjs';
+import { readManifest, sync } from './lib/files.mjs';
 
 const HOST = '127.0.0.1';
 const FIRST_PORT = 4780;
+const BODY_MAX = 1000;
 const WEB = path.join(REPO, 'web');
 const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml' };
 
@@ -50,6 +51,25 @@ function view() {
   };
 }
 
+class Refused extends Error {}
+
+// 직업의 model 값만 바꾸고 나머지는 바이트까지 그대로 둔다(그래서 latin1). 설치되어 있으면 build 까지 하고, 그것이 실패하면 되돌린다.
+function setModel({ job, model } = {}) {
+  if (typeof model !== 'string' || !MODELS.includes(model)) throw new Refused(`모델은 ${MODELS.join(' · ')} 가운데 하나입니다`);
+  if (typeof job !== 'string' || !Object.hasOwn(readHarness().jobs, job)) throw new Refused('없는 직업입니다');
+  const file = path.join(REPO, 'harness', 'jobs', `${job}.md`);
+  const old = fs.readFileSync(file, 'latin1');
+  const [head] = /^(?:\xEF\xBB\xBF)?---\r?\n[\s\S]*?\r?\n---/.exec(old);
+  const next = head.replace(/^(model:[ \t]*)("[^"\r\n]*"|'[^'\r\n]*'|[^\s#]+)/gm, `$1${model}`);
+  const write = (text) => {
+    const tmp = `${file}.simple-harness-tmp`; // 쓰다가 끊겨도 규칙서가 남게 옆에 다 쓴 뒤 바꾼다
+    fs.writeFileSync(tmp, text, { encoding: 'latin1', mode: fs.statSync(file).mode });
+    fs.renameSync(tmp, file);
+  };
+  write(next + old.slice(head.length));
+  try { if (readManifest()?.repo === REPO) sync(); } catch (e) { write(old); throw e; }
+}
+
 function webFile(url) {
   try {
     const name = decodeURIComponent(url);
@@ -67,10 +87,25 @@ const server = http.createServer((req, res) => {
   // 바깥 웹 페이지가 자기 도메인을 127.0.0.1 로 돌려 이 내용을 읽어 가는 것을 막는다(DNS rebinding).
   const { port } = server.address();
   if (![`${HOST}:${port}`, `localhost:${port}`].includes(req.headers.host)) return send(403, 'text/plain', 'Forbidden');
-  if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, 'text/plain', 'Method Not Allowed', { Allow: 'GET, HEAD' });
   const url = req.url.split('?')[0];
+  const json = (status, data) => send(status, 'application/json', JSON.stringify(data));
+  if (url === '/api/model') {
+    if (req.method !== 'POST') return send(405, 'text/plain', 'Method Not Allowed', { Allow: 'POST' });
+    // 다른 웹 페이지가 이 주소로 보내는 요청을 막는다
+    if (req.headers.origin !== `http://${req.headers.host}`) return send(403, 'text/plain', 'Forbidden');
+    if (!/^application\/json\s*(;|$)/i.test(req.headers['content-type'] ?? '')) return send(415, 'text/plain', 'Unsupported Media Type');
+    let body = '';
+    req.setEncoding('utf8').on('data', (d) => { if (body.length <= BODY_MAX) body += d; }).on('end', () => {
+      let data;
+      try { data = body.length <= BODY_MAX && JSON.parse(body); } catch { data = null; }
+      if (!data) return json(400, { error: '요청을 읽을 수 없습니다' });
+      try { setModel(data); return json(200, view()); } catch (e) { return json(e instanceof Refused ? 400 : 500, { error: e.message }); }
+    });
+    return undefined;
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, 'text/plain', 'Method Not Allowed', { Allow: 'GET, HEAD' });
   if (url === '/api/harness') {
-    try { return send(200, 'application/json', JSON.stringify(view())); } catch (e) { return send(500, 'application/json', JSON.stringify({ error: e.message })); }
+    try { return json(200, view()); } catch (e) { return json(500, { error: e.message }); }
   }
   const file = webFile(url);
   return file ? send(200, file.type, file.data) : send(404, 'text/plain', 'Not Found');

@@ -1,8 +1,8 @@
-// 내 하네스: 서버가 읽어 준 구성을 배선도로 보인다. 고치는 기능은 없다.
-import { build, CORE, IDLE } from './model.js';
+// 내 하네스: 서버가 읽어 준 구성을 배선도로 보인다. 고칠 수 있는 것은 직업의 모델뿐이다.
+import { build, CORE, IDLE, MODEL } from './model.js';
 import { broken, diagram } from './diagram.js';
 import { kindOf, panel } from './panel.js';
-import { icon, T } from './text.js';
+import { esc, icon, T } from './text.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -14,6 +14,7 @@ const canvas = $('#canvas');
 const world = $('#world');
 const side = $('#panel');
 const detail = $('#detail');
+const menu = $('#menu');
 const root = document.documentElement;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const narrow = () => innerWidth <= 900; // app.css 의 @media 와 같은 값
@@ -42,6 +43,7 @@ let zoom = 1;
 let ox = 0;
 let oy = 0;
 function move(smooth) {
+  closeMenu();
   world.classList.toggle('smooth', Boolean(smooth));
   world.style.transform = `translate(${ox}px, ${oy}px) scale(${zoom})`;
   canvas.style.backgroundPosition = `${ox}px ${oy}px`;
@@ -175,6 +177,53 @@ function select(go) {
 function close() { selected = ''; tab = ''; draw(); }
 const focus = (where, attr, value) => $(`[data-${attr}="${CSS.escape(value)}"]`, where)?.focus({ preventScroll: true });
 
+// 모델 고르기: 누른 이름표 아래에 열리고, 고르면 바로 규칙서에 적힌다
+let changing = false;
+const chipOf = (id) => $(`[data-model="${id}"]`, world);
+function openMenu(id, error = '') {
+  const m = model.byId(id);
+  const same = model.all.filter((n) => n.job === m.job).length;
+  menu.innerHTML = `<p><b>${esc(m.label)}</b>${same > 1 ? `이 직업의 크루원 ${same}명에게 같이 적용` : ''}</p>${Object.entries(MODEL).map(([value, label]) => `<button role="menuitemradio" aria-checked="${value === m.model}" data-value="${value}">${T(label)}${value === m.model ? icon('check') : ''}</button>`).join('')}${error ? `<p class="bad" role="alert">바꾸지 못했습니다. ${esc(error)}</p>` : ''}`;
+  menu.dataset.of = id;
+  menu.setAttribute('aria-label', `${m.label}의 모델`);
+  menu.hidden = false;
+  const chip = chipOf(id);
+  chip.setAttribute('aria-expanded', 'true');
+  const at = chip.getBoundingClientRect();
+  const { offsetWidth: w, offsetHeight: h } = menu;
+  menu.style.left = `${Math.max(8, Math.min(at.left, innerWidth - w - 8))}px`;
+  menu.style.top = `${Math.max(8, at.bottom + 6 + h > innerHeight - 8 ? at.top - 6 - h : at.bottom + 6)}px`;
+  $('[aria-checked=true]', menu).focus({ preventScroll: true });
+}
+function closeMenu() {
+  if (menu.hidden) return;
+  chipOf(menu.dataset.of)?.setAttribute('aria-expanded', 'false');
+  menu.hidden = true;
+}
+async function setModel(value) {
+  const id = menu.dataset.of;
+  const m = model.byId(id);
+  if (changing) return;
+  if (value === m.model) { closeMenu(); chipOf(id).focus({ preventScroll: true }); return; }
+  changing = true;
+  menu.setAttribute('aria-busy', 'true');
+  let error = '';
+  try {
+    const res = await fetch('/api/model', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ job: m.job, model: value }) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    model = build(data);
+    closeMenu();
+    world.innerHTML = '';
+    if (selected && ![CORE, IDLE].includes(selected) && !model.byId(selected)) { selected = ''; tab = ''; }
+    draw({ smooth: false, refit: false });
+  } catch (e) { error = e instanceof TypeError ? '화면을 켠 프로그램이 꺼져 있습니다.' : e.message; }
+  changing = false;
+  menu.removeAttribute('aria-busy');
+  if (error) openMenu(id, error);
+  else chipOf(id)?.focus({ preventScroll: true });
+}
+
 async function copy(button) {
   let done = true;
   try { await navigator.clipboard.writeText(button.dataset.copy); } catch { done = false; }
@@ -218,7 +267,12 @@ canvas.addEventListener('click', (e) => {
 addEventListener('click', (e) => {
   const hit = (q) => e.target.closest(q);
   const go = hit('[data-go]');
-  if (hit('[data-copy]')) copy(hit('[data-copy]'));
+  const chip = hit('[data-model]');
+  const was = menu.hidden ? '' : menu.dataset.of;
+  if (hit('#menu')) { if (hit('[data-value]')) setModel(hit('[data-value]').dataset.value); return; }
+  closeMenu();
+  if (chip) { if (chip.dataset.model !== was) openMenu(chip.dataset.model); }
+  else if (hit('[data-copy]')) copy(hit('[data-copy]'));
   else if (hit('#theme button')) {
     root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
     store.set('harness-theme', root.dataset.theme);
@@ -240,9 +294,18 @@ addEventListener('click', (e) => {
     draw({ refit: false });
     if (inRows) $('[data-back]', detail).focus({ preventScroll: true });
     else focus(detail, 'tab', 'back' in button.dataset && finding.last ? finding.last : button.dataset.tab);
-  } else if (hit('[data-close]') || (selected && hit('#canvas') && !hit('.box'))) leave();
+  } else if (hit('[data-close]') || (selected && !was && hit('#canvas') && !hit('.box'))) leave();
 });
 function leave() { const from = selected; close(); focus(world, 'go', from); }
+menu.addEventListener('keydown', (e) => {
+  const list = $$('button', menu);
+  const i = list.indexOf(document.activeElement);
+  const to = { ArrowDown: (i + 1) % list.length, ArrowUp: (i - 1 + list.length) % list.length, Home: 0, End: list.length - 1 }[e.key];
+  if (to !== undefined) list[to].focus();
+  else if (e.key === 'Escape' || e.key === 'Tab') { closeMenu(); chipOf(menu.dataset.of).focus({ preventScroll: true }); } else return;
+  e.preventDefault();
+  e.stopPropagation();
+});
 addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !selected || e.isComposing) return;
   const input = $('#find', detail);
