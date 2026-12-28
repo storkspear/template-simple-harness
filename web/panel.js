@@ -9,7 +9,7 @@ const READY = { none: '없음', login: '처음 한 번 로그인', env: '키를 
 const OUTSIDE = '이 하네스 밖에 있는 스킬';
 
 const section = (title, body, { count = 0, current = false } = {}) => `<section ${current ? 'class="current"' : ''}><h3>${inline(title)}${count ? `<i>${count}</i>` : ''}</h3>${body}</section>`;
-const chapters = (list, current) => list.map((s, i) => section(s.title || '사용 시점', md(s.body), { count: s.count, current: i === current })).join('');
+const chapters = (list, current, untitled = '사용 시점') => list.map((s, i) => section(s.title || untitled, md(s.body), { count: s.count, current: i === current })).join('');
 
 // 지금 읽는 것의 이름. 배선도에서 고른 항목과 같은 색과 그림을 쓴다.
 const subject = (kind, name, title, sub, mark = '') => `<div class="subject k-${kind}"><span class="badge">${icon(name)}</span><div class="two"><h3>${esc(title)}${mark}</h3>${sub === title ? '' : `<p>${esc(sub)}</p>`}</div></div>`;
@@ -21,8 +21,12 @@ const mcpText = (s) => subject('mcp', 'plug', s.label, s.name)
     ? `<div class="who">${s.users.map((u) => `<button data-go="${esc(`${u.id}/mcp:${s.name}`)}">${jobIcon(u.job)}${who(u)}</button>`).join('')}</div>`
     : '<p>없음</p>', { count: s.users.length })
   + section('연결 설정', `<pre>${esc(JSON.stringify(s.config, null, 2))}</pre>`);
-const skillText = (s) => subject('skill', 'skill', s.name, s.body === null ? OUTSIDE : `skills/${s.name}/SKILL.md`, early(s))
-  + chapters(sections(s.body ?? ''));
+// 가져온 스킬의 설명은 영어라 언제 쓰는지(use)를 앞에 두고, 설명은 그 아래 작게 둔다
+const skillWhen = (s) => [s.use && `<p>${esc(s.use)}</p>`, s.description && `<p${s.use ? ' class="origin"' : ''}>${esc(s.description)}</p>`].filter(Boolean).join('');
+const skillSub = (s) => [s.label !== s.name && s.name, s.body === null ? OUTSIDE : s.label === s.name && `skills/${s.name}/SKILL.md`].filter(Boolean).join(' · ');
+const skillText = (s) => subject('skill', 'skill', s.label, skillSub(s), early(s))
+  + (skillWhen(s) && section('사용 시점', skillWhen(s)))
+  + chapters(sections(s.body ?? ''), -1, '개요');
 
 // 많을 때 먼저 여는 목록. 찾기는 app.js 가 줄을 숨기는 것으로 한다(한글을 쓰는 중에 입력란이 다시 그려지면 글자가 깨진다).
 const WORD = { mcp: 'MCP', skill: '스킬' };
@@ -45,7 +49,7 @@ export function panel(model, selected, wanted) {
   const rules = m ? m.sections : team ? team.sections.map((s) => ({ ...s, count: 0 })) : model.coreSections;
   const lists = {
     mcp: mcp.map((s) => [s.name, s.label, s.use]),
-    skill: skills.map((s) => [s.name, s.name, s.body === null ? OUTSIDE : s.description, early(s)]),
+    skill: skills.map((s) => [s.name, s.label, s.use || (s.body === null ? OUTSIDE : s.description), early(s)]),
   };
 
   let [kind, name] = split(wanted);

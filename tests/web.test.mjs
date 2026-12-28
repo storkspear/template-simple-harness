@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build, overLimit, ruleCount } from '../web/model.js';
+import { panel } from '../web/panel.js';
 
 const member = (id, job, rulesLines, rules = '') => ({ id, name: id, job, label: `직업 ${job}`, next: '없음', mcp: [], skills: [], preload: [], rules, rulesLines });
 const data = (coreLines, ...members) => ({ core: '# 공통\n- 하나\n', coreLines, limits: { core: 40, job: 60, team: 30, preload: 150 }, teams: [{ id: 'a', name: '가', rules: null, members }], mcpCatalog: [], harnessSkills: [], installed: true });
@@ -48,4 +49,24 @@ test('미리 싣는 스킬의 상한: 150줄까지는 괜찮고, 필요할 때 �
     { go: 'a-1/skill:long', label: '직업 a · 미리 실음', ...over },
     { go: 'b-1/skill:long', label: '직업 b · 미리 실음', ...over },
   ]);
+});
+
+test('스킬의 표시 이름: 있으면 크게 보이고 실제 이름과 영어 설명은 작게, 없으면 실제 이름과 설명으로 대신', () => {
+  const named = { ...skill('create-prd'), label: '기획서 쓰기', use: '기획서를 쓸 때', description: 'Create a PRD' };
+  const bare = { ...skill('mine'), label: '', use: '', description: 'My own' };
+  const model = build(data(1, { ...member('a-1', 'a', 1), preload: [named], skills: [bare, { ...skill('outside', null), label: '', use: '' }] }));
+  const show = (name) => panel(model, 'a-1', `skill:${name}`).html;
+  assert.match(show('create-prd'), /<h3>기획서 쓰기<span class="early".*?<\/h3><p>create-prd<\/p>/);
+  assert.match(show('create-prd'), /<h3>사용 시점<\/h3><p>기획서를 쓸 때<\/p><p class="origin">Create a PRD<\/p>/);
+  assert.match(show('mine'), /<h3>mine<\/h3><p>skills\/mine\/SKILL\.md<\/p>/);
+  assert.match(show('mine'), /<h3>사용 시점<\/h3><p>My own<\/p>/);
+  assert.doesNotMatch(show('outside'), /사용 시점/);
+  assert.match(show('outside'), /<h3>outside<\/h3><p>이 하네스 밖에 있는 스킬<\/p>/);
+});
+
+test('스킬의 긴 목록: 줄마다 표시 이름과 실제 이름이 함께 있어 둘 다로 찾을 수 있음', () => {
+  const skills = Array.from({ length: 7 }, (_, i) => ({ ...skill(`real-${i}`), label: i ? `표시 ${i}` : '', use: i ? `쓸 때 ${i}` : '' }));
+  const { html } = panel(build(data(1, { ...member('a-1', 'a', 1), skills })), 'a-1', 'skill');
+  assert.match(html, /<span class="row-name">표시 1<i>real-1<\/i><\/span><span class="row-about">쓸 때 1<\/span>/);
+  assert.match(html, /<span class="row-name">real-0<\/span><\/button>/);
 });

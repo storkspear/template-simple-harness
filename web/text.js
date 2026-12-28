@@ -4,6 +4,9 @@ export const T = (s) => `<span class="t">${esc(s)}</span>`;
 // 필요할 때 읽는 스킬이 기본이라 표시는 미리 싣는 것에만 붙는다
 export const early = (s) => (s.preload ? `<span class="early" title="부를 때마다 본문 전체가 실림">${T('미리 실음')}</span>` : '');
 
+// 이름 하나만 놓을 자리에서 실제 이름까지 알려 주는 글
+export const fullName = (s) => (s.label === s.name ? s.name : `${s.label} (${s.name})`);
+
 const PATHS = {
   sun: '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.3M8 13.2v1.3M1.5 8h1.3M13.2 8h1.3M3.4 3.4l.9.9M11.7 11.7l.9.9M12.6 3.4l-.9.9M4.3 11.7l-.9.9"/>',
   moon: '<path d="M13.5 9.6A5.8 5.8 0 0 1 6.4 2.5a5.8 5.8 0 1 0 7.1 7.1z"/>',

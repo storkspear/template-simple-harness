@@ -147,6 +147,7 @@ button.chip:hover :is(.t, svg), :is(.chip[aria-pressed=true], .chip[aria-expande
 .item .early { margin-left: auto; }
 .rows .row-name:has(.early) { display: flex; align-items: center; gap: 8px; }
 .row-name > .t { min-width: 0; overflow-x: clip; text-overflow: ellipsis; }
+.row-name:has(.early) i { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; }
 .subject h3:has(.early) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 :is(.item, .list button):is([aria-pressed=true], [aria-current=true]) .early { color: inherit; }
 :is(.head, .item):hover { border-color: var(--kind); }
@@ -248,6 +249,7 @@ h1 { font-size: 15px; font-weight: 700; padding: 0 16px; }
 .text li { margin-top: 4px; }
 .text li::marker { color: var(--dim); }
 .text :is(p, ul, ol, pre, .wide) + :is(p, ul, ol, pre, .wide) { margin-top: 10px; }
+.text .origin { font-size: 12.5px; line-height: 1.6; color: var(--dim); overflow-wrap: anywhere; }
 .text code { padding: 1px 4px; border-radius: 4px; background: var(--soft); font: 12.5px var(--mono); overflow-wrap: anywhere; }
 .text pre { padding: 12px 14px; border-radius: 10px; background: var(--soft); font: 12.5px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .wide { overflow-x: auto; } /* 열이 많은 표는 상세를 넓히지 않고 그 안에서 옆으로 민다 */

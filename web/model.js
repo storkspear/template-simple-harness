@@ -38,8 +38,10 @@ function coreSections(core) {
   return sections(text).map((s) => ({ ...s, title: s.title || '개요' }));
 }
 
+// 표시 이름이 없는 스킬(목록에 적지 않은 것)은 실제 이름으로 부른다
+const named = (s) => ({ ...s, label: s.label || s.name });
 // 부를 때마다 실리는 것을 앞에 둔다. 두 칸에 다 적은 스킬은 build 와 같이 미리 싣는 것으로 본다.
-const joinSkills = (m) => [...m.preload.map((s) => ({ ...s, preload: true })), ...m.skills.filter((s) => !m.preload.some((p) => p.name === s.name))];
+const joinSkills = (m) => [...m.preload.map((s) => ({ ...s, preload: true })), ...m.skills.filter((s) => !m.preload.some((p) => p.name === s.name))].map(named);
 
 export function build(data) {
   const teams = data.teams.map((c, i) => ({ ...c, key: `team${i}`, go: `@team-${c.id}`, sections: c.rules ? sections(c.rules.body) : [] }));
@@ -52,7 +54,7 @@ export function build(data) {
   return {
     installed: data.installed, limits: data.limits, teams, all, byId, teamOf, catalog,
     idle: catalog.filter((s) => !s.users.length),
-    harnessSkills: data.harnessSkills,
+    harnessSkills: data.harnessSkills.map(named),
     skillCount: new Set([...data.harnessSkills, ...all.flatMap((m) => m.skills)].map((s) => s.name)).size,
     coreLines: data.coreLines, coreSections: coreSections(data.core),
   };
