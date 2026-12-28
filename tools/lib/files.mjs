@@ -1,11 +1,14 @@
 // 사용자의 .claude 폴더에 쓰고 지우는 일. 누구의 설치인지 보고(own) → 무엇을 바꿀지 정한 뒤(plan) → 한 번에 바꾼다(apply).
 // manifest.json 에 적힌 것만 만들고 지운다.
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { REPO, readHarness, agentFile, coreLineCount, coreWithRoutes, lineCount, withModel } from './harness.mjs';
+import { REPO, readHarness, agentFile, coreLineCount, coreWithRoutes, jobOfAgent, lineCount, withAgentModel, withModel } from './harness.mjs';
 
-const TMP = '.simple-harness-tmp';
+// 임시 이름에는 난수를 넣는다. 정해진 이름이면 같은 이름의 사용자 파일을 덮을 수 있다.
+const TMP = `.${randomBytes(6).toString('hex')}.simple-harness-tmp`;
+const TMP_NAME = /^\.[0-9a-f]{12}\.simple-harness-tmp$/;
 export function places() {
   const claude = path.resolve(process.env.SIMPLE_HARNESS_HOME || os.homedir(), '.claude');
   const state = path.join(claude, 'simple-harness');
@@ -26,17 +29,23 @@ const tmpOf = (file) => `${realOf(file)}${TMP}`;
 function writeTmp(file, data, mode = exists(file) ? fs.statSync(file).mode : undefined) {
   const tmp = tmpOf(file);
   fs.mkdirSync(path.dirname(tmp), { recursive: true });
-  rm(tmp);
   try {
     fs.writeFileSync(tmp, data, { flag: 'wx' });
     if (mode !== undefined) fs.chmodSync(tmp, mode);
-  } catch (e) { rm(tmp); throw e; }
+  } catch (e) { if (e.code !== 'EEXIST') rm(tmp); throw e; } // 이미 있던 것이면 우리 것이 아니다
 }
 const swap = (file) => fs.renameSync(tmpOf(file), realOf(file));
 function writeSafely(file, data, mode) {
   writeTmp(file, data, mode);
   try { swap(file); } catch (e) { rm(tmpOf(file)); throw e; }
 }
+// 앞서 끊긴 실행이 남긴 임시 파일. 이름이 실행마다 달라 꼴로 찾는다.
+function leftovers(file) {
+  const dir = path.dirname(file);
+  const base = path.basename(file);
+  return exists(dir) ? fs.readdirSync(dir).filter((n) => n.startsWith(base) && TMP_NAME.test(n.slice(base.length))).map((n) => path.join(dir, n)) : [];
+}
+const sweep = (files) => { for (const f of new Set(files)) leftovers(realOf(f)).forEach(rm); };
 
 // ── 누구의 설치인가 ──
 // manifest 의 경로를 그대로 믿고 지우면 남의 파일이 지워진다. 여기서 한 번 확인하고, 뒤에서는 다시 보지 않는다.
@@ -47,31 +56,29 @@ function sound(m, P) {
   const dir = (d) => [P.claude, P.state, P.agents, P.skills].includes(d) || under(P.skills, d);
   const line = (l) => l == null || (typeof l === 'string' && /^@[^\r\n]*\/harness\/core\.md$/.test(l));
   return typeof m?.repo === 'string' && Array.isArray(m.files) && m.files.every(file) && Array.isArray(m.createdDirs) && m.createdDirs.every(dir)
-    && [null, P.backup].includes(m.claudeMdBackup) && line(m.claudeMdLine) && line(m.oldLine) && ![P.state, P.manifest, P.backup].some(isLink);
+    && [null, P.backup].includes(m.claudeMdBackup) && [undefined, 'install', 'move'].includes(m.pending) && line(m.claudeMdLine) && line(m.oldLine) && ![P.state, P.manifest, P.backup].some(isLink);
 }
 export function own(P = places()) {
   if (!exists(P.manifest)) return { state: 'none', m: null };
   let m;
   try { m = JSON.parse(fs.readFileSync(P.manifest, 'utf8')); } catch (e) { if (!(e instanceof SyntaxError)) throw e; }
   if (!sound(m, P)) return { state: 'broken', m: null };
-  return { state: m.repo === REPO ? 'mine' : 'other', m };
+  if (m.repo !== REPO) return { state: 'other', m };
+  return { state: m.pending ? 'pending' : 'mine', m };
 }
-// 모든 진입점의 첫 줄. 이 폴더의 설치이거나 설치 전일 때만 지나간다.
-function mine(P, move = false) {
+// 모든 진입점의 첫 줄. 이 폴더의 끝난 설치이거나 설치 전일 때만 지나간다. 끝나지 않은 설치는 install 만 이어 간다.
+function mine(P, { install = false, move = false } = {}) {
   const { state, m } = own(P);
   if (state === 'broken') throw new Error(`설치 기록이 손상됐습니다: ${P.manifest}\n이 하네스가 만들지 않은 것이 적혀 있거나 읽을 수 없습니다. 아무것도 바꾸지 않았습니다`);
   if (state === 'other' && !move) throw new Error(`다른 폴더(${m.repo})에서 설치한 하네스입니다. 아무것도 바꾸지 않았습니다. 그 폴더에서 실행하거나, 이 폴더로 옮기려면 node tools/install.mjs --move`);
+  if (state === 'pending' && !install) throw new Error('끝나지 않은 설치나 옮기기가 있습니다. 아무것도 바꾸지 않았습니다. node tools/install.mjs 를 다시 실행하세요');
   return m;
 }
 
 // ── 무엇을 바꿀지: 여기서는 아무것도 쓰지 않는다 ──
 // 설치되어야 할 파일 전부: 경로 → 내용
-function agents(P, h, job) {
-  return h.teams.flatMap((team) => (team.members ?? []).filter((m) => !job || m.job === job)
-    .map((m) => [path.join(P.agents, `${m.id}.md`), { data: agentFile(m, team, h) }]));
-}
 function wanted(P, h) {
-  const out = new Map(agents(P, h));
+  const out = new Map(h.teams.flatMap((team) => (team.members ?? []).map((m) => [path.join(P.agents, `${m.id}.md`), { data: agentFile(m, team, h) }])));
   const src = path.join(REPO, 'skills');
   for (const file of exists(src) ? walk(src) : []) {
     let data = fs.readFileSync(file);
@@ -90,7 +97,7 @@ function stopOnConflict(P, files, old, more = []) {
     const inSkill = file.startsWith(P.skills + path.sep);
     const unit = inSkill ? path.join(P.skills, path.relative(P.skills, file).split(path.sep)[0]) : file;
     if (exists(unit) && !(inSkill ? [...ours].some((f) => f.startsWith(unit + path.sep)) : ours.has(file))) found.add(unit);
-    else if (!ours.has(file)) for (const f of [file, tmpOf(file)]) if (exists(f)) found.add(f);
+    else if (!ours.has(file) && exists(file)) found.add(file);
   }
   if (found.size) throw new Error(`같은 이름이 이미 있어 멈췄습니다. 아무것도 바꾸지 않았습니다.\n${[...found].join('\n')}\n팀원이면 harness/teams.json 의 id 를, 스킬이면 있던 폴더의 이름을 바꾸고, 그 밖의 것이면 다른 곳으로 옮긴 뒤 다시 하세요`);
 }
@@ -134,15 +141,15 @@ function planClaudeMd(P, old, writes) {
   return { claudeMdLine: line, claudeMdBackup: base === null ? null : P.backup, oldLine };
 }
 
+// 모델 바꾸기: 직업 파일과, 설치할 때 그 직업이었던 에이전트 파일의 model 한 줄. 명단은 build 전에 바뀌었을 수 있어 보지 않는다.
+function planModel(P, old, job, model) {
+  const edit = (f, fn) => [f, { data: Buffer.from(fn(readRaw(f), model), 'latin1') }];
+  const installed = (old?.files ?? []).filter((f) => path.dirname(f) === P.agents && jobOfAgent(readRaw(f)) === job);
+  return { writes: new Map([edit(path.join(REPO, 'harness', 'jobs', `${job}.md`), withModel), ...installed.map((f) => edit(f, withAgentModel))]), removes: [], manifest: null };
+}
+
 // writes: 경로 → 내용, removes: 지울 경로, manifest: 끝난 뒤의 설치 기록(바꾸지 않으면 null)
-function plan(h, P, old, { install = false, only } = {}) {
-  if (only) { // 모델 바꾸기: 직업 파일과, 그 직업의 이미 설치된 에이전트 파일만
-    const files = old ? agents(P, h, only) : [];
-    stopOnConflict(P, files.map(([f]) => f), old);
-    const job = path.join(REPO, 'harness', 'jobs', `${only}.md`);
-    const data = Buffer.from(withModel(readRaw(job), h.jobs[only].model), 'latin1');
-    return { writes: new Map([[job, { data }], ...files.filter(([f]) => old.files.includes(f) && exists(f))]), removes: [], manifest: null };
-  }
+function plan(h, P, old, { install = false } = {}) {
   const core = coreWithRoutes(h);
   const notes = [];
   const tooLong = (file, lines, max, when) => { if (lines > max) notes.push(`${file} 가 ${lines}줄입니다. ${when} 실리니 ${max}줄 아래로 줄이면 토큰이 덜 듭니다`); };
@@ -157,9 +164,8 @@ function plan(h, P, old, { install = false, only } = {}) {
   const writes = new Map(core === h.core ? [] : [[path.join(REPO, 'harness', 'core.md'), { data: core }]]);
   if (!old && !install) return { writes, removes: [], manifest: null, notes };
   const files = wanted(P, h);
-  const md = install ? planClaudeMd(P, old, writes) : { claudeMdLine: old.claudeMdLine, claudeMdBackup: old.claudeMdBackup, oldLine: old.oldLine };
-  const leftStage = exists(P.stage) && fs.readdirSync(P.stage).every((f) => f === 'manifest.json'); // 첫 설치나 삭제가 끊긴 자리
-  stopOnConflict(P, files.keys(), old, !old ? [P.state, tmpOf(P.claudeMd), ...(leftStage ? [] : [P.stage])] : writes.has(P.backup) && !old.claudeMdBackup ? [P.backup] : []);
+  const md = install ? planClaudeMd(P, old, writes) : { claudeMdLine: old.claudeMdLine, claudeMdBackup: old.claudeMdBackup };
+  stopOnConflict(P, files.keys(), old, !old ? [P.state] : writes.has(P.backup) && !old.claudeMdBackup ? [P.backup] : []);
   for (const [f, w] of files) writes.set(f, w);
   const removes = (old?.files ?? []).filter((f) => !files.has(f));
   if (old?.claudeMdBackup && !md.claudeMdBackup) removes.push(P.backup);
@@ -182,37 +188,47 @@ function removeEmpty(dirs) {
 function saveManifest(P, m) {
   const text = `${JSON.stringify(m, null, 2)}\n`;
   if (exists(P.manifest)) return writeSafely(P.manifest, text);
-  fs.mkdirSync(P.stage, { recursive: true });
+  fs.mkdirSync(P.claude, { recursive: true });
+  fs.mkdirSync(P.stage);
   fs.writeFileSync(path.join(P.stage, 'manifest.json'), text);
   return fs.renameSync(P.stage, P.state);
 }
 function clearStage(P) {
-  if (!exists(P.stage) || !fs.readdirSync(P.stage).every((f) => f === 'manifest.json')) return;
-  rm(path.join(P.stage, 'manifest.json'));
-  fs.rmdirSync(P.stage);
+  for (const dir of leftovers(P.state)) {
+    if (!fs.readdirSync(dir).every((f) => f === 'manifest.json')) continue;
+    rm(path.join(dir, 'manifest.json'));
+    fs.rmdirSync(dir);
+  }
 }
 function dropState(P) {
   clearStage(P);
   if (!exists(P.manifest)) return;
-  if (fs.readdirSync(P.state).length > 1 || exists(P.stage)) rm(P.manifest); // 사용자가 둔 파일이 있으면 폴더는 남긴다
+  if (fs.readdirSync(P.state).length > 1) rm(P.manifest); // 사용자가 둔 파일이 있으면 폴더는 남긴다
   else { fs.renameSync(P.state, P.stage); clearStage(P); }
 }
 
-function apply(P, { writes, removes, manifest }) {
+// 임시 파일이 남을 수 있는 자리
+const spots = (P, files) => [...files, P.claudeMd, P.backup, P.manifest, path.join(REPO, 'harness', 'core.md')];
+
+// pending: 하던 일(install · move). 끝나기 전에 끊기면 manifest 에 남아, 다른 명령이 반쯤 된 설치에 손대지 않게 한다.
+function apply(P, { writes, removes, manifest }, pending) {
   const saved = new Map([...writes.keys(), ...removes, P.manifest].map((f) => [f, exists(f) ? { data: fs.readFileSync(f), mode: fs.statSync(f).mode } : null]));
   const made = missingDirs(P, writes.keys());
+  const temps = [];
   const done = [];
   let noted = false;
   try {
+    sweep(manifest ? spots(P, [...writes.keys(), ...removes]) : writes.keys());
+    if (manifest) clearStage(P);
     // 이름 바꾸기는 읽기 전용 파일도 갈아 치우므로 먼저 본다.
     for (const f of writes.keys()) if (saved.get(f)) fs.accessSync(f, fs.constants.W_OK);
     if (manifest) { // 무엇을 만들고 지울지 먼저 적는다. 도중에 끊겨도 다시 설치하거나 지울 수 있다.
-      saveManifest(P, { ...manifest, files: [...new Set([...manifest.files, ...removes.filter((f) => f !== P.backup)])] });
+      saveManifest(P, { ...manifest, pending, files: [...new Set([...manifest.files, ...removes.filter((f) => f !== P.backup)])] });
       noted = true;
     }
-    for (const [f, { data, mode }] of writes) writeTmp(f, data, mode);
+    for (const [f, { data, mode }] of writes) { writeTmp(f, data, mode); temps.push(tmpOf(f)); }
     for (const f of writes.keys()) { swap(f); done.push(f); }
-    for (const f of removes) { rm(tmpOf(f)); rm(f); done.push(f); }
+    for (const f of removes) { rm(f); done.push(f); }
     if (manifest) {
       removeEmpty(manifest.createdDirs);
       saveManifest(P, { ...manifest, oldLine: undefined, createdDirs: manifest.createdDirs.filter(exists) });
@@ -220,7 +236,7 @@ function apply(P, { writes, removes, manifest }) {
   } catch (e) {
     const left = [];
     const undo = (what, fn) => { try { fn(); } catch { left.push(what); } };
-    for (const f of writes.keys()) undo(tmpOf(f), () => rm(tmpOf(f)));
+    for (const f of temps) undo(f, () => rm(f));
     for (const f of done.reverse()) undo(f, () => (saved.get(f) ? writeSafely(f, saved.get(f).data, saved.get(f).mode) : rm(f)));
     if (manifest && !saved.get(P.manifest)) undo(P.state, () => dropState(P));
     else if (noted) undo(P.manifest, () => writeSafely(P.manifest, saved.get(P.manifest).data));
@@ -234,19 +250,16 @@ function apply(P, { writes, removes, manifest }) {
 // install 이면 처음 설치까지, 아니면 이미 설치된 것을 harness/ 에 맞춘다. move 면 다른 폴더의 설치를 이 폴더로 옮긴다.
 export function sync({ install = false, move = false } = {}) {
   const P = places();
-  const old = mine(P, install && move);
+  const old = mine(P, { install, move: install && move });
   const h = readHarness();
   const todo = plan(h, P, old, { install });
-  apply(P, todo);
+  apply(P, todo, install ? (old && old.repo !== REPO ? 'move' : old?.pending ?? 'install') : undefined);
   return { installed: Boolean(todo.manifest), agents: h.teams.flatMap((t) => t.members ?? []).length, notes: todo.notes, claude: P.claude };
 }
 
 export function changeModel(job, model) {
   const P = places();
-  const old = mine(P);
-  const h = readHarness();
-  h.jobs[job].model = model;
-  apply(P, plan(h, P, old, { only: job }));
+  apply(P, planModel(P, mine(P), job, model));
 }
 
 export function uninstall() {
@@ -258,7 +271,7 @@ export function uninstall() {
   }
   const rest = withoutOurs(P, m);
   if (rest !== null) { if (rest !== readRaw(P.claudeMd)) writeSafely(P.claudeMd, Buffer.from(rest, 'latin1')); } else rm(P.claudeMd);
-  for (const f of [...m.files, P.claudeMd, P.backup, P.manifest, path.join(REPO, 'harness', 'core.md')]) rm(tmpOf(f)); // 끊긴 자리의 임시 파일
+  sweep(spots(P, m.files));
   for (const f of m.files) rm(f);
   if (m.claudeMdBackup) rm(P.backup);
   removeEmpty(m.createdDirs.filter((d) => ![P.claude, P.state].includes(d)));

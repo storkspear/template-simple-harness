@@ -102,8 +102,9 @@ syncBuiltinESMExports();`);
     if (status === 0) break;
     assert.equal(status, 9);
     cuts++;
-    if (at % 2) { // 끊긴 채로 바로 지워도 원래와 같아야 한다
-      pass(x.run('uninstall'));
+    if (at % 2) { // 끊긴 채로 지우려 하면, 끝나지 않은 설치는 멈추고 install 을 다시 하라고 알린다
+      const r = x.run('uninstall');
+      if (!r.ok) { assert.match(r.out, /install\.mjs 를 다시 실행/); pass(x.run('install')); pass(x.run('uninstall')); }
       assert.deepEqual(snap(x.home), before, `설치 ${at}번째에서 끊긴 뒤 삭제`);
     }
     pass(x.run('install'));

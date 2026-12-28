@@ -34,7 +34,9 @@ export function snap(dir) {
 export const pass = (r) => assert.ok(r.ok, r.out);
 
 export const STATE = '.claude/simple-harness';
-export const stops = (x, r, before, why) => { assert.equal(r.ok, false, r.out); assert.match(r.out, why); assert.deepEqual(snap(x.root), before); };
+export const stopped = (x, r, before, why) => { assert.equal(r.ok, false, r.out); assert.match(r.out, why); assert.deepEqual(snap(x.root), before); };
+// 실행하기 전의 상태를 여기서 떠 둔다. 실행한 뒤에 뜨면 늘 같아서 아무것도 검사하지 않는다.
+export const stops = (x, run, why) => { const before = snap(x.root); const r = run(); stopped(x, r, before, why); return r; };
 // 레포 사본을 하나 더 둔다. 팀원은 한 명이라 A 의 것과 섞이면 드러난다.
 export function second(x) {
   const b = path.join(x.root, 'B');

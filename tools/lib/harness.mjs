@@ -42,6 +42,16 @@ export function withModel(raw, model) {
   return head.replace(/^(model:[ \t]*)("[^"\r\n]*"|'[^'\r\n]*'|[^\s#]+)/gm, `$1${model}`) + raw.slice(head.length);
 }
 
+// 설치된 에이전트 파일(agentFile 이 만든 글)이 어느 직업으로 만들어졌는지와, 그 model 한 줄 바꾸기. 둘 다 latin1 로 읽은 글을 받는다.
+const AGENT_HEAD = /^---\r?\n[\s\S]*?\r?\n---\r?\n/;
+export const jobOfAgent = (raw) => /^<!-- simple-harness [^\r\n]*?harness\/jobs\/([a-z0-9-]+)\.md/.exec(raw.slice(AGENT_HEAD.exec(raw)?.[0].length))?.[1];
+export function withAgentModel(raw, model) {
+  const [head] = AGENT_HEAD.exec(raw) ?? [''];
+  const rest = head.replace(/^model:.*\r?\n/m, '');
+  const add = (top, eol) => `${top}model: ${model}${eol}`; // 자리는 agentFile 과 같다
+  return (model === 'inherit' ? rest : rest.replace(/^---(\r?\n)(?:name:.*\r?\n)?(?:description:.*\r?\n)?/, add)) + raw.slice(head.length);
+}
+
 // 팀 규칙은 없어도 된다. 「## 제목」 마다 나누고, 항목 아래 들여 쓴 줄은 그 항목에 잇는다.
 function readTeamRules(file) {
   const body = fs.existsSync(file) ? read(file).trim() : '';
