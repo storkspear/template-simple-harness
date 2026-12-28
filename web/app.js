@@ -23,6 +23,7 @@ let view = null; // diagram() 의 결과
 let open = null; // 가지가 펴진 크루원
 let selected = '';
 let tab = '';
+let finding = { of: '', query: '', scroll: 0, last: '' }; // 긴 목록에서 찾던 말과 자리. 상세를 보고 돌아와도 그대로다
 
 // 상세의 폭
 const PANEL_MIN = 360;
@@ -91,21 +92,17 @@ function redraw(member, smooth) {
   $$('.head, .item', world).forEach((e, i) => e.animate([{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: 160 + i * 14, fill: 'backwards', easing: 'ease-out' }));
 }
 
-// 고른 것과 이어진 길만 또렷하게
+// 고른 것과 그 가지, 이어진 선만 또렷하게
 function light() {
   world.classList.toggle('chosen', Boolean(selected));
   $$('.on:not(.bus, .spur)', world).forEach((e) => e.classList.remove('on'));
   const on = (q) => $$(q, world).forEach((e) => e.classList.add('on'));
   const line = (key) => on(`[data-wire="${key}"]`);
   if (open) {
-    const path = new Set([open, ...open.prev]);
-    for (const m of open.prev) line(`next:${m.id}`);
-    for (let m = open; m.nextMember; m = m.nextMember) {
-      line(`next:${m.id}`);
-      if (path.has(m.nextMember)) break;
-      path.add(m.nextMember);
-    }
-    for (const m of path) { on(`[data-go="${m.id}"], [data-of="${m.id}"]`); line(`of:${m.id}`); }
+    // 이어진 크루원도 흐리게 두고 선만 남긴다. 누구를 골랐는지가 먼저 보여야 한다.
+    for (const m of [open, ...open.prev]) line(`next:${m.id}`);
+    on(`[data-go="${open.id}"], [data-of="${open.id}"]`);
+    line(`of:${open.id}`);
     on(`[data-me], [data-go="${CORE}"], [data-crew="${open.crew.key}"], .head, .item`);
     line('me');
     line(`crew:${open.crew.key}`);
@@ -113,6 +110,21 @@ function light() {
     on('[data-me], .node, [data-of="core"], .crew:not([data-idle])');
     on('[data-wire="me"], [data-wire="of:core"], [data-wire^="crew:"]');
   } else if (selected === IDLE) on(`[data-idle], [data-go^="${IDLE}/"]`);
+}
+
+// 고른 것이 배선도에 다 펴지 않은 나머지 가운데 있으면 「더 보기」 가 고른 것이 된다
+const hiddenBehind = (more) => tab.includes(':') && more.dataset.go.startsWith(`${selected}/${kindOf(tab)}`)
+  && !$$('[data-go]:not([data-more])', world).some((e) => e.dataset.go === address());
+
+// 긴 목록에서 찾기: 이름과 설명에 낱말이 모두 든 줄만 남긴다
+const rows = () => $$('.rows li:not([hidden]) button', detail);
+function find() {
+  const words = $('#find', detail).value.toLowerCase().split(/\s+/).filter(Boolean);
+  for (const li of $$('.rows li', detail)) {
+    const text = li.textContent.toLowerCase();
+    li.hidden = !words.every((w) => text.includes(w));
+  }
+  $('.none', detail).hidden = rows().length > 0;
 }
 
 const address = () => selected + (tab && tab !== 'rules' ? `/${tab}` : '');
@@ -123,6 +135,7 @@ function draw({ smooth = true, refit = true } = {}) {
   side.inert = !selected;
   if (selected) {
     const scroll = $('.text', detail)?.scrollTop ?? 0;
+    if ($('#find', detail)) finding.scroll = scroll;
     const before = detail.dataset.of;
     const p = panel(model, selected, tab);
     tab = p.tab;
@@ -130,14 +143,22 @@ function draw({ smooth = true, refit = true } = {}) {
     detail.dataset.of = address();
     const text = $('.text', detail);
     const current = $('.current', text);
-    if (current) text.scrollTop = current.offsetTop;
+    const input = $('#find', detail);
+    if (input) {
+      const of = address();
+      if (finding.of !== of) finding = { of, query: '', scroll: 0, last: '' };
+      input.value = finding.query;
+      find();
+      text.scrollTop = finding.scroll;
+    } else if (current) text.scrollTop = current.offsetTop;
     else if (before === detail.dataset.of) text.scrollTop = scroll;
   }
   light();
   for (const e of $$('button[data-go]', world)) {
     const pressed = e.matches('.node') ? e.dataset.go === selected
       : e.matches('.head') ? e.dataset.kind === kindOf(tab)
-        : !e.matches('[data-more]') && e.dataset.go === address();
+        : e.matches('[data-more]') ? hiddenBehind(e)
+          : e.dataset.go === address();
     e.setAttribute('aria-pressed', pressed);
   }
   if (refit) fit(focusBox(), smooth);
@@ -212,13 +233,38 @@ addEventListener('click', (e) => {
     else select(go.dataset.go);
     focus(where, 'go', go.dataset.go);
   } else if (hit('[data-tab]')) {
-    tab = hit('[data-tab]').dataset.tab;
+    const button = hit('[data-tab]');
+    const inRows = Boolean(button.closest('.rows'));
+    if (inRows) finding.last = button.dataset.tab;
+    tab = button.dataset.tab;
     draw({ refit: false });
-    focus(detail, 'tab', tab);
+    if (inRows) $('[data-back]', detail).focus({ preventScroll: true });
+    else focus(detail, 'tab', 'back' in button.dataset && finding.last ? finding.last : button.dataset.tab);
   } else if (hit('[data-close]') || (selected && hit('#canvas') && !hit('.box'))) leave();
 });
 function leave() { const from = selected; close(); focus(world, 'go', from); }
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && selected) leave(); });
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !selected || e.isComposing) return;
+  const input = $('#find', detail);
+  if (input?.value) { input.value = ''; finding.query = ''; find(); input.focus(); } else leave();
+});
+detail.addEventListener('input', (e) => {
+  if (!e.target.matches('#find')) return;
+  finding.query = e.target.value;
+  find();
+  $('.text', detail).scrollTop = 0;
+});
+// 긴 목록: 위아래 화살표로 옮겨 다니고, 첫 줄에서 위로 가면 찾기로 돌아간다
+detail.addEventListener('keydown', (e) => {
+  const input = $('#find', detail);
+  if (!input || e.isComposing || !(e.target === input || e.target.closest('.rows'))) return;
+  const list = rows();
+  const i = list.indexOf(e.target);
+  const to = { ArrowDown: Math.min(i + 1, list.length - 1), ArrowUp: i - 1, ...(i < 0 ? {} : { Home: 0, End: list.length - 1 }) }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  (list[to] ?? input).focus();
+});
 
 // 상세의 왼쪽 가장자리를 끌거나 화살표로 넓힌다
 const grip = $('#grip');
@@ -258,7 +304,7 @@ try {
   view = broken(e.message, narrow());
   world.innerHTML = view.html;
   const card = $('.fail', world);
-  view.bounds[3] = card.offsetHeight;
+  view.bounds[3] = Math.max(170, card.offsetHeight);
   fit(view.bounds, false);
   addEventListener('resize', () => fit(view.bounds, false));
 }

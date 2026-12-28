@@ -107,6 +107,7 @@ test('스킬 본문: 레포의 것은 앞 설정을 뗀 본문, 레포에 없으
   assert.deepEqual(harnessSkills.map((s) => s.name), ['crew-builder', 'harness-view']);
   for (const s of harnessSkills) {
     assert.match(s.body, /^하네스 폴더: /);
+    assert.ok(s.description.length > 10);
     assert.doesNotMatch(s.body, /\{\{|^description:/m);
     assert.ok(s.body.includes(x.repo.replaceAll('\\', '/')), s.name);
   }
@@ -115,7 +116,13 @@ test('스킬 본문: 레포의 것은 앞 설정을 뗀 본문, 레포에 없으
   fs.writeFileSync(path.join(x.repo, 'web-private', 'SKILL.md'), 'SECRET');
   x.edit('jobs/qa.md', (s) => s.replace(/^skills: .*$/m, 'skills: [mine, elsewhere, plugin:thing, ../web-private]'));
   const qa = (await x.api()).crews.flatMap((c) => c.members).find((m) => m.job === 'qa');
-  assert.deepEqual(qa.skills, [{ name: 'mine', body: '## 작업 순서\n1. 하나' }, { name: 'elsewhere', body: null }, { name: 'plugin:thing', body: null }, { name: '../web-private', body: null }]);
+  assert.deepEqual(qa.skills, [{ name: 'mine', description: '', body: '## 작업 순서\n1. 하나' }, ...['elsewhere', 'plugin:thing', '../web-private'].map((name) => ({ name, description: '', body: null }))]);
+  // 설명은 한 줄이거나, 따옴표로 감쌌거나, 여러 줄(> · |)이다
+  for (const [text, want] of [['description: 표를 정리한다: 빠르게', '표를 정리한다: 빠르게'], ['description: "따옴표 안"', '따옴표 안'], ['description: >\n  첫 줄\n  둘째 줄\nlicense: MIT', '첫 줄 둘째 줄'], ['description: |-\n  첫 줄\n\n  둘째 줄', '첫 줄 둘째 줄']]) {
+    fs.writeFileSync(path.join(x.repo, 'skills', 'mine', 'SKILL.md'), `---\nname: mine\n${text}\n---\n본문\n`);
+    const [mine] = (await x.api()).crews.flatMap((c) => c.members).find((m) => m.job === 'qa').skills;
+    assert.deepEqual(mine, { name: 'mine', description: want, body: '본문' });
+  }
 });
 
 test('읽기 실패: 500 과 까닭을 내고, 고치면 다시 켜지 않아도 됨', async (t) => {

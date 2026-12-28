@@ -1,6 +1,6 @@
 // 배선도의 자리와 선. 나 → 공통 규칙 → 크루 → 다음 크루원. 연 크루원 아래로 규칙서 · MCP · 스킬이 갈라진다.
 import { esc, icon, jobIcon, T } from './text.js';
-import { CORE, IDLE, MODEL } from './model.js';
+import { CORE, firstOf, IDLE, MODEL } from './model.js';
 
 const NODE_W = 330;
 const NODE_H = 58;
@@ -13,21 +13,26 @@ const CREW_W = PAD * 2 + NODE_W * 2 + GAP_X + 60;
 export const WIDTH = CREW_X + CREW_W;
 const CORE_X = 160;
 const CORE_RIGHT = 366;
+const ME_RIGHT = 92;
 const CHIPS_W = 404;
+const LABEL_W = NODE_W - 76; // 이보다 긴 직업 이름은 두 줄로 쓴다
 const ROW_H = NODE_H + 12 + 28; // 상자 + 그 밑의 표시
 const BRANCH_W = { rules: 250, mcp: 250, skill: 278 };
 const BRANCH_CAP = 6;
 
 const pen = document.createElement('canvas').getContext('2d');
-function chipWidth(text, more) {
-  const font = getComputedStyle(document.body).fontFamily;
-  pen.font = `500 12.5px ${font}`;
-  let w = Math.ceil(pen.measureText(text).width) + 42;
-  if (more) { pen.font = `700 12.5px ${font}`; w += Math.ceil(pen.measureText(more).width) + 14; }
-  return w;
+function textWidth(text, font) {
+  pen.font = `${font} ${getComputedStyle(document.body).fontFamily}`;
+  return Math.ceil(pen.measureText(text).width);
 }
+const chipWidth = (text, more) => textWidth(text, '500 12.5px') + 42 + (more ? textWidth(more, '700 12.5px') + 14 : 0);
 const at = (x, y, w, h) => `style="left:${x}px;top:${y}px${w ? `;width:${w}px` : ''}${h ? `;height:${h}px` : ''}"`;
 const copyNode = (key, x, y, w, say) => `<button class="node ghost" data-key="${key}" data-copy="${esc(say)}" ${at(x, y, w, NODE_H)}>${icon('copy')}<span class="say">${esc(say)}</span></button>`;
+
+// 사람은 하나뿐이고 모든 선의 출발점이다. 크루원 카드와 헷갈리지 않게 원으로 그린다.
+const me = (midY) => `<div class="me" data-key="me" data-me ${at(0, midY - 40, 104)}>
+  <span class="face"><svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="31" r="13"/><ellipse cx="40" cy="70" rx="25" ry="20"/></svg></span>
+  <span class="name">나</span><span class="job">사용자</span></div>`;
 
 function curve([x1, y1], [x2, y2]) {
   const bend = Math.max(40, (x2 - x1) / 2);
@@ -56,8 +61,8 @@ function detour([x1, y1], [x2, y2], isOpen) {
 
 const branchesOf = (m) => [
   { kind: 'rules', icon: 'doc', label: '규칙서', count: `${m.rulesLines} / 60줄`, go: 'rules', items: m.sections.map((s, i) => ({ go: `sec:${i}`, label: s.title.replaceAll('`', '') || '개요', count: s.count })) },
-  { kind: 'mcp', icon: 'plug', label: 'MCP', count: m.mcp.length, go: `mcp:${m.mcp[0]?.name}`, items: m.mcp.map((s) => ({ go: `mcp:${s.name}`, label: s.label })) },
-  { kind: 'skill', icon: 'skill', label: '스킬', count: m.skills.length, go: `skill:${m.skills[0]?.name}`, items: m.skills.map((s) => ({ go: `skill:${s.name}`, label: s.name })) },
+  { kind: 'mcp', icon: 'plug', label: 'MCP', count: m.mcp.length, go: firstOf('mcp', m.mcp), items: m.mcp.map((s) => ({ go: `mcp:${s.name}`, label: s.label })) },
+  { kind: 'skill', icon: 'skill', label: '스킬', count: m.skills.length, go: firstOf('skill', m.skills), items: m.skills.map((s) => ({ go: `skill:${s.name}`, label: s.name })) },
 ].filter((b) => b.items.length);
 
 // 돌려주는 bounds · boxes 는 [왼쪽, 위, 오른쪽, 아래]. 어디를 비출지 정할 때 쓴다.
@@ -84,12 +89,13 @@ export function diagram(model, open) {
   function chips(m, x, y) {
     let cx = chip({ of: m.id, x: x + 8, y, kind: 'model', name: 'chip', label: MODEL[m.model] });
     if (m === open) return;
-    for (const [kind, name, word, names] of [['mcp', 'plug', 'MCP', m.mcp.map((s) => s.label)], ['skill', 'skill', '스킬', m.skills.map((s) => s.name)]]) {
-      if (!names.length) continue;
+    for (const [kind, name, word, list] of [['mcp', 'plug', 'MCP', m.mcp], ['skill', 'skill', '스킬', m.skills]]) {
+      if (!list.length) continue;
+      const names = list.map((s) => s.label ?? s.name);
       const rest = names.length - 1;
       const fits = cx + chipWidth(names[0], rest ? `+${rest}` : '') <= x + CHIPS_W;
       cx = chip({ of: m.id, x: cx, y, kind, name, label: fits ? names[0] : `${word} ${names.length}`, rest: fits ? rest : 0,
-        go: `${m.id}/${kind}:${m[kind === 'mcp' ? 'mcp' : 'skills'][0].name}`, title: `${word} ${names.length}개: ${names.join(', ')}` });
+        go: `${m.id}/${firstOf(kind, list)}`, title: `${word} ${names.length}개: ${names.join(', ')}` });
     }
   }
 
@@ -116,7 +122,7 @@ export function diagram(model, open) {
         const more = over && i === BRANCH_CAP - 1;
         const label = more ? `+${b.items.length - BRANCH_CAP + 1} 더 보기` : item.label;
         wires.push(`<path class="spur k-${b.kind} on" d="M${bx + 16} ${headY + 36}V${iy + 8}Q${bx + 16} ${iy + 14} ${bx + 22} ${iy + 14}H${bx + 34}"/>`);
-        nodes.push(`<button class="item k-${b.kind} ${more ? 'rest' : ''}" ${more ? 'data-more' : ''} data-go="${esc(`${m.id}/${item.go}`)}" title="${esc(label)}" ${at(bx + 34, iy, w - 34)}>${T(label)}${item.count && !more ? `<span class="n">${T(item.count)}</span>` : ''}</button>`);
+        nodes.push(`<button class="item k-${b.kind} ${more ? 'rest' : ''}" ${more ? 'data-more' : ''} data-go="${esc(`${m.id}/${more ? b.kind : item.go}`)}" title="${esc(label)}" ${at(bx + 34, iy, w - 34)}>${T(label)}${item.count && !more ? `<span class="n">${T(item.count)}</span>` : ''}</button>`);
       });
       most = Math.max(most, shown.length);
       bx += w + 16;
@@ -137,7 +143,7 @@ export function diagram(model, open) {
         const x = CREW_X + PAD + col * (NODE_W + GAP_X);
         const ny = row(rowY);
         place[id] = [x, ny];
-        nodes.push(`<button class="node ${m.prev.length ? '' : 'no-in'} ${m.nextMember ? '' : 'no-out'}" data-key="${id}" data-go="${id}" ${at(x, ny, NODE_W, NODE_H)}><span class="badge">${jobIcon(m.job)}</span><span class="two"><span class="name">${esc(m.name)}</span><span class="job">${esc(m.label)}</span></span></button>`);
+        nodes.push(`<button class="node ${m.prev.length ? '' : 'no-in'} ${m.nextMember ? '' : 'no-out'}" data-key="${id}" data-go="${id}" ${at(x, ny, NODE_W, NODE_H)}><span class="badge">${jobIcon(m.job)}</span><span class="two"><span class="name ${textWidth(m.label, '700 16px') > LABEL_W ? 'long' : ''}">${esc(m.label)}</span><span class="job">${esc(m.name)}</span></span></button>`);
         chips(m, x, ny + NODE_H + 12);
         if (m === open) {
           extra = branch(m, x, ny);
@@ -169,15 +175,15 @@ export function diagram(model, open) {
   const spot = open && crewSpots.find((s) => s.crew === open.crew);
   const midY = spot ? spot.y : crewsH / 2;
   const nodeY = midY - NODE_H / 2;
-  nodes.push(`<div class="node no-in" data-key="me" data-me ${at(0, nodeY, 104, NODE_H)}><span class="badge">${icon('person')}</span><span class="name">나</span></div>`);
+  nodes.push(me(midY));
   nodes.push(`<button class="node main" data-key="core" data-go="${CORE}" ${at(CORE_X, nodeY, CORE_RIGHT - CORE_X, NODE_H)}><span class="badge">${icon('doc')}</span><span class="two"><span class="name">공통 규칙</span><span class="job">${model.coreLines} / 40줄</span></span></button>`);
   model.harnessSkills.forEach((s, i) => chip({ of: 'core', x: CORE_X + 8, y: nodeY + NODE_H + 12 + i * 36, kind: 'skill', name: 'skill', label: s.name, go: `${CORE}/skill:${s.name}`, title: s.name }));
-  let leftBottom = nodeY + NODE_H + 12 + model.harnessSkills.length * 36;
+  const leftBottom = Math.max(midY + 92, nodeY + NODE_H + 12 + model.harnessSkills.length * 36);
 
   // 설치 전에는 나에게서 나가는 선이 끊겨 있다
-  let top = Math.min(0, nodeY - 20);
+  let top = Math.min(0, midY - 56);
   if (!model.installed) {
-    const ny = nodeY - 92;
+    const ny = nodeY - 100;
     nodes.push(`<div class="node warn" data-key="warn" ${at(0, ny, CORE_RIGHT, NODE_H)}><span class="badge">${icon('alert')}</span><span class="two"><span class="name">설치 전</span><span class="job">크루원을 아직 부를 수 없음</span></span><button class="copy" data-copy="하네스 설치해 줘" title="Claude Code 에 할 말 복사">${icon('copy')}${T('하네스 설치해 줘')}</button></div>`);
     top = Math.min(top, ny - 12);
   }
@@ -199,14 +205,14 @@ export function diagram(model, open) {
     const h = 84 + line * 34;
     height = Math.max(height, leftBottom + 24 + h);
     const fy = height - h;
-    const idleChip = (s, cx, l, text, more) => `<button class="chip mcp off" ${more ? 'data-more' : ''} data-key="idle:${esc(s.name)}" data-go="${esc(`${IDLE}/mcp:${s.name}`)}" ${more ? `aria-label="안 쓰는 MCP ${left}개 더 보기"` : ''} ${at(cx, fy + 40 + l * 34)}>${more ? '' : icon('plug')}${T(text)}</button>`;
+    const idleChip = (s, cx, l, text, more) => `<button class="chip mcp off" ${more ? 'data-more' : ''} data-key="idle:${esc(s.name)}" data-go="${esc(`${IDLE}/${more ? firstOf('mcp', model.idle) : `mcp:${s.name}`}`)}" ${more ? `aria-label="안 쓰는 MCP ${left}개 더 보기"` : ''} ${at(cx, fy + 40 + l * 34)}>${more ? '' : icon('plug')}${T(text)}</button>`;
     frames.push(`<div class="crew dashed clear" data-key="idle" data-idle ${at(0, fy, CORE_RIGHT, h)}><b>${T('안 쓰는 MCP')}</b></div>`);
     for (const [s, cx, l] of spots) nodes.push(idleChip(s, cx, l, s.label));
     if (left) nodes.push(idleChip(model.idle[model.idle.length - left], x, line, `+${left}`, true));
     boxes.idle = [0, nodeY, CREW_X, height];
   }
 
-  wire('me', model.installed ? '' : 'cut', curve([104, midY], [CORE_X, midY]));
+  wire('me', model.installed ? '' : 'cut', curve([ME_RIGHT, midY], [CORE_X, midY]));
   for (const s of crewSpots) wire(`crew:${s.crew.key}`, model.crews.length ? '' : 'ask', curve([CORE_RIGHT, midY], [CREW_X, s.y]));
   for (const m of model.all) {
     if (!m.nextMember) continue;
@@ -231,8 +237,8 @@ export function broken(reason, small) {
   const w = small ? 420 : 700;
   const lines = reason.split('\n');
   return {
-    html: `<svg class="wires" width="900" height="260" aria-hidden="true"><path class="cut" d="${curve([104, 69], [CORE_X, 69])}"/></svg>
-      <div class="node no-in" data-me ${at(0, 40, 104, NODE_H)}><span class="badge">${icon('person')}</span><span class="name">나</span></div>
+    html: `<svg class="wires" width="900" height="260" aria-hidden="true"><path class="cut" d="${curve([ME_RIGHT, 69], [CORE_X, 69])}"/></svg>
+      ${me(69)}
       <div class="crew dashed fail" ${at(CORE_X, 0, w)}><b>${T('구성을 읽지 못했습니다')}</b><ul>${lines.slice(0, 8).map((l) => `<li>${esc(l)}</li>`).join('')}${lines.length > 8 ? `<li>그 밖에 ${lines.length - 8}개</li>` : ''}</ul>
       <button class="node ghost" data-copy="하네스 구성에서 잘못된 곳을 고쳐 줘">${icon('copy')}<span class="say">하네스 구성에서 잘못된 곳을 고쳐 줘</span></button></div>`,
     bounds: [0, 0, CORE_X + w, 300], boxes: {},

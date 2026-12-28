@@ -6,6 +6,10 @@ export const MODEL = { sonnet: 'Sonnet', haiku: 'Haiku', inherit: '기본 모델
 export const CORE = '@core';
 export const IDLE = '@idle';
 
+// MCP 와 스킬은 여섯 개까지 이름을 늘어놓고, 그보다 많으면 찾을 수 있는 목록을 먼저 연다
+export const isLong = (list) => list.length > 6;
+export const firstOf = (kind, list) => (isLong(list) ? kind : `${kind}:${list[0]?.name}`);
+
 // 일을 나누는 표는 build 가 채우는 곳이라 제목이 없을 수 있다. 없으면 붙여서 다른 묶음과 나눈다.
 function coreSections(core) {
   const text = core.replace(/^# .*\n+/, '')

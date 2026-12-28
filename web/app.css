@@ -51,7 +51,8 @@ svg.i { display: block; flex: none; width: 16px; height: 16px; fill: none; strok
 
 .node { position: absolute; display: flex; align-items: center; gap: 12px; padding: 0 14px; border-radius: 12px; background: var(--node); border: 1px solid var(--line); box-shadow: var(--shadow); transition: opacity .25s, border-color .15s; }
 button.node:hover { border-color: var(--act); }
-.node[aria-pressed=true] { border-color: var(--act); box-shadow: 0 0 0 3px color-mix(in srgb, var(--act) 28%, transparent), var(--shadow); }
+.node[aria-pressed=true] { border-color: var(--act); box-shadow: 0 0 0 1px var(--act), 0 0 0 5px color-mix(in srgb, var(--act) 26%, transparent), var(--shadow); }
+.node[aria-pressed=true]:not(.main) .badge { background: var(--act); color: var(--on-act); }
 .node::before, .node::after { content: ""; position: absolute; top: 50%; translate: 0 -50%; width: 10px; height: 10px; border-radius: 50%; background: var(--node); border: 2px solid var(--wire); }
 .node::before { left: -6px; }
 .node::after { right: -6px; }
@@ -60,12 +61,20 @@ button.node:hover { border-color: var(--act); }
 .badge svg.i { width: 18px; height: 18px; }
 .two { min-width: 0; flex: 1; }
 .name { display: block; font-size: 16px; font-weight: 700; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.name.long { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 14px; line-height: 17px; white-space: normal; text-wrap: balance; }
+.name.long + .job { font-size: 12.5px; line-height: 15px; }
 .node .job { display: block; font-size: 13px; line-height: 18px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .node.main { background: var(--act); color: var(--on-act); border-color: var(--act); }
 .node.main .job { color: inherit; }
 .node.main .badge { background: color-mix(in srgb, var(--on-act) 15%, transparent); }
 .node.ghost { border-style: dashed; border-color: var(--wire); box-shadow: none; color: var(--dim); }
 .node .say { font-size: 15px; font-weight: 500; color: var(--ink); }
+/* 나: 사람은 원, 크루원은 카드 */
+.me { position: absolute; display: flex; flex-direction: column; align-items: center; text-align: center; transition: opacity .25s; }
+.face { position: relative; width: 80px; height: 80px; margin-bottom: 14px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 4px var(--bg), 0 0 0 6px var(--ink), var(--shadow); }
+.face svg { display: block; width: 82px; height: 82px; position: absolute; inset: -1px; border-radius: 50%; fill: var(--bg); }
+.face::after { content: ""; position: absolute; right: -11px; top: 50%; translate: 0 -50%; width: 10px; height: 10px; border-radius: 50%; background: var(--node); border: 2px solid var(--wire); }
+.me .job { font-size: 13px; line-height: 18px; color: var(--dim); }
 .node.warn { border-color: var(--hot); }
 .node.warn .badge { color: var(--hot); }
 .copy { flex: none; display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 12px; border-radius: 9px; background: var(--soft); font-size: 13px; font-weight: 600; }
@@ -99,8 +108,9 @@ button.chip:hover :is(.t, svg), .chip[aria-pressed=true] :is(.t, svg) { color: v
 :is(.head, .item)[aria-pressed=true] { background: var(--kind); border-color: var(--kind); color: var(--node); }
 :is(.head, .item)[aria-pressed=true] :is(svg.i, .n) { color: inherit; }
 
-.chosen :is(.node, .chip, .wires path:not(.flow)):not(.on) { opacity: .22; }
+.chosen :is(.node, .me, .chip, .wires path:not(.flow)):not(.on) { opacity: .22; }
 .chosen .crew:not(.on) { opacity: .4; }
+.chosen .crew.on:not(.clear) { background: color-mix(in srgb, var(--frame) 40%, var(--bg)); }
 .chosen .flow.on { opacity: 1; }
 
 /* 위의 이름과 단추. 상세가 열리면 남은 폭에 맞춘다 */
@@ -140,6 +150,9 @@ h1 { font-size: 15px; font-weight: 700; padding: 0 16px; }
 .jump, .who, .list { display: flex; flex-wrap: wrap; gap: 8px; }
 .jump { margin-top: 14px; }
 .jump button, .who button, .list button { display: flex; align-items: center; gap: 7px; height: 36px; max-width: 100%; padding: 0 12px; border-radius: 9px; background: var(--soft); font-size: 13px; font-weight: 500; }
+.jump .n, .who .n { font-weight: 400; color: var(--dim); }
+:is(.jump, .who) button:hover .n { color: inherit; }
+:is(.jump, .who) button > .t { min-width: 0; overflow-x: clip; text-overflow: ellipsis; }
 .jump button:hover, .who button:hover { background: var(--act); color: var(--on-act); }
 .jump .auto { color: var(--hot); font-weight: 600; }
 .jump button:hover .auto { color: inherit; }
@@ -155,10 +168,35 @@ h1 { font-size: 15px; font-weight: 700; padding: 0 16px; }
 .list { padding-top: 16px; }
 .list button:hover { box-shadow: inset 0 0 0 1px var(--kind); }
 .list button[aria-current=true] { background: var(--kind); color: var(--node); font-weight: 600; }
+.to-list { display: flex; align-items: center; gap: 7px; height: 44px; margin: 8px 0 -12px; padding: 0 12px 0 0; font-size: 14px; font-weight: 600; }
+.to-list:hover { color: var(--act); }
+.to-list .n { font-size: 13px; font-weight: 500; color: var(--dim); }
+.find { position: sticky; top: 0; z-index: 1; padding: 16px 0 10px; background: var(--node); }
+.find label { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 10px; background: var(--soft); border: 1px solid var(--line); color: var(--dim); cursor: text; }
+.find label:focus-within { border-color: var(--act); box-shadow: 0 0 0 1px var(--act); }
+.find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; font-size: 15px; }
+.find input::placeholder { color: var(--dim); opacity: 1; }
+.text .rows { padding: 0; list-style: none; }
+.text .rows li { margin: 0; }
+.rows li:not([hidden]) ~ li { border-top: 1px solid var(--line); }
+.rows button { display: flex; flex-direction: column; justify-content: center; gap: 2px; width: calc(100% + 24px); min-height: 60px; margin: 0 -12px; padding: 8px 12px; border-radius: 9px; }
+.rows button:hover { background: var(--soft); }
+.rows button:focus-visible { outline-offset: -2px; background: var(--soft); }
+.rows span { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-name { font-size: 15px; font-weight: 600; line-height: 22px; }
+.row-name i { margin-left: 8px; font-style: normal; font-size: 13px; font-weight: 400; color: var(--dim); }
+.row-about { font-size: 13px; line-height: 18px; color: var(--dim); }
+.none { display: grid; place-items: center; min-height: 240px; color: var(--dim); }
+.none[hidden] { display: none; }
+.subject { display: flex; align-items: center; gap: 12px; padding: 20px 0 16px; }
+.subject .badge { width: 40px; height: 40px; background: color-mix(in srgb, var(--kind) 14%, transparent); color: var(--kind); }
+.subject h3 { font-size: 18px; font-weight: 700; line-height: 24px; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.subject p { font-size: 13px; line-height: 18px; color: var(--dim); overflow-wrap: anywhere; }
+.subject + section { border-top: 1px solid var(--line); }
 .text section { padding-top: 12px; }
 .text section + section { margin-top: 14px; border-top: 1px solid var(--line); }
-.text h3 { position: sticky; top: 0; z-index: 1; display: flex; align-items: baseline; gap: 8px; padding: 6px 0; background: var(--node); font-size: 15px; font-weight: 700; }
-.text h3 i { font-style: normal; font-size: 13px; font-weight: 500; color: var(--dim); }
+.text section h3 { position: sticky; top: 0; z-index: 1; display: flex; align-items: baseline; gap: 8px; padding: 6px 0; background: var(--node); font-size: 15px; font-weight: 700; }
+.text section h3 i { font-style: normal; font-size: 13px; font-weight: 500; color: var(--dim); }
 .current h3 { color: var(--act); }
 .text h4 { margin-top: 14px; font-size: 13px; font-weight: 600; color: var(--dim); }
 .text :is(ul, ol) { padding-left: 20px; }

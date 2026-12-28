@@ -18,9 +18,13 @@ const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self
 // 설치하면 보이는 글과 같게 {{HARNESS_REPO}} 를 채운다. 레포에 없는 스킬(~/.claude/skills 의 것)은 null.
 function skill(name) {
   const file = path.join(SKILLS, name, 'SKILL.md');
-  if (path.basename(name) !== name || !fs.existsSync(file)) return { name, body: null };
+  if (path.basename(name) !== name || !fs.existsSync(file)) return { name, description: '', body: null };
   const text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
-  return { name, body: text.replace(/^---\n[\s\S]*?\n---\n/, '').replaceAll('{{HARNESS_REPO}}', REPO.replaceAll('\\', '/')).trim() };
+  const [head = ''] = /^---\n[\s\S]*?\n---\n/.exec(text) ?? [];
+  // 한 줄 설명. 밖에서 받은 스킬은 여러 줄(> · |)로 적기도 한다.
+  const [, first = '', more = ''] = /^description:[ \t]*(.*)\n((?:[ \t]+.*\n|\n)*)/m.exec(head) ?? [];
+  const description = `${/^[>|][+-]?$/.test(first.trim()) ? '' : first} ${more}`.replace(/\s+/g, ' ').trim().replace(/^(["'])(.*)\1$/, '$2');
+  return { name, description, body: text.slice(head.length).replaceAll('{{HARNESS_REPO}}', REPO.replaceAll('\\', '/')).trim() };
 }
 
 const lines = (text) => text.trimEnd().split('\n').length;
