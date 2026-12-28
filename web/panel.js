@@ -1,0 +1,60 @@
+// 오른쪽 상세의 글. 탭(규칙서 · MCP · 스킬)은 위, 내용은 한 열.
+import { esc, icon, inline, jobIcon, md, sections, T } from './text.js';
+import { IDLE } from './model.js';
+
+const READY = { none: '없음', login: '처음 한 번 로그인', env: '키를 환경 변수에 넣음' };
+
+const section = (title, body, { count = 0, current = false } = {}) => `<section ${current ? 'class="current"' : ''}><h3>${inline(title)}${count ? `<i>${count}</i>` : ''}</h3>${body}</section>`;
+const chapters = (list, current) => list.map((s, i) => section(s.title || '사용 시점', md(s.body), { count: s.count, current: i === current })).join('');
+
+const mcpText = (s) => section('사용 시점', `<p>${esc(s.use)}</p>`)
+  + section('준비', `<p>${esc(READY[s.auth] ?? s.auth ?? '없음')}</p>`)
+  + section('사용 크루원', s.users.length
+    ? `<div class="who">${s.users.map((u) => `<button data-go="${esc(`${u.id}/mcp:${s.name}`)}">${jobIcon(u.job)}${T(u.name)}</button>`).join('')}</div>`
+    : '<p>없음</p>', { count: s.users.length })
+  + section('연결 설정', `<pre>${esc(JSON.stringify(s.config, null, 2))}</pre>`);
+const skillText = (s) => (s.body === null ? '<section><p>이 하네스 밖에 있는 스킬입니다.</p></section>' : chapters(sections(s.body)));
+
+const split = (tab) => { const i = tab.indexOf(':'); return i < 0 ? [tab, ''] : [tab.slice(0, i), tab.slice(i + 1)]; };
+export const kindOf = (tab) => split(tab)[0].replace('sec', 'rules');
+
+// 없는 것을 가리키는 주소(#developer-1/mcp:없는것)면 있는 첫째로 바꾼 tab 을 함께 돌려준다
+export function panel(model, selected, wanted) {
+  const m = model.byId(selected);
+  const idle = selected === IDLE;
+  const mcp = m ? model.catalog.filter((s) => m.mcp.some((v) => v.name === s.name)) : idle ? model.idle : [];
+  const skills = m ? m.skills : idle ? [] : model.harnessSkills;
+  const rules = m ? m.sections : model.coreSections;
+  const lists = { mcp: mcp.map((s) => [s.name, s.label]), skill: skills.map((s) => [s.name, s.name]) };
+
+  let [kind, name] = split(wanted);
+  if (kind === 'sec' && !rules[name]) kind = 'rules';
+  if (idle || (kind !== 'sec' && !lists[kind]?.length)) kind = idle ? 'mcp' : 'rules';
+  if (lists[kind] && !lists[kind].some(([n]) => n === name)) [[name]] = lists[kind];
+  const tab = kind === 'rules' ? kind : `${kind}:${name}`;
+  const group = kindOf(tab);
+
+  const tabs = [
+    !idle && ['rules', 'doc', m ? '규칙서' : '공통 규칙', `${m ? m.rulesLines : model.coreLines}줄`],
+    mcp.length && [`mcp:${mcp[0].name}`, 'plug', 'MCP', mcp.length],
+    skills.length && [`skill:${skills[0].name}`, 'skill', '스킬', skills.length],
+  ].filter(Boolean);
+  const list = lists[group] ?? [];
+  const body = group === 'mcp' ? mcpText(mcp.find((s) => s.name === name))
+    : group === 'skill' ? skillText(skills.find((s) => s.name === name))
+      : chapters(rules, kind === 'sec' ? Number(name) : -1);
+  const about = m ? [m.name, `${m.label} · ${m.crew.name} 크루`] : idle ? ['안 쓰는 MCP', '아무에게도 붙지 않음'] : ['공통 규칙', '모든 크루원'];
+  const jumps = m ? [
+    ...m.prev.map((p) => `<button data-go="${p.id}"><span class="back">${icon('arrow')}</span>${T(p.name)}</button>`),
+    m.nextMember && `<button data-go="${m.nextMember.id}">${icon('arrow')}${T(m.nextMember.name)}${m.auto_next ? `<span class="auto">${T('자동')}</span>` : ''}</button>`,
+  ].filter(Boolean) : [];
+
+  return { tab, html: `
+    <header><h2>${esc(about[0])}</h2><p class="job">${esc(about[1])}</p>${m ? `<p class="when">${esc(m.when)}</p>` : ''}
+      ${jumps.length ? `<div class="jump">${jumps.join('')}</div>` : ''}
+      <button class="close" data-close aria-label="닫기" title="닫기">${icon('x')}</button></header>
+    <nav class="tabs" aria-label="볼 것">${tabs.map(([t, i, s, n]) => `<button class="tab" data-tab="${esc(t)}" aria-current="${kindOf(t) === group}">${icon(i)}${T(s)}<span class="n">${T(n)}</span></button>`).join('')}</nav>
+    <div class="text" tabindex="0" aria-label="${esc(about[0])}">
+      ${list.length > 1 ? `<div class="list k-${group}">${list.map(([n, s]) => `<button data-tab="${esc(`${group}:${n}`)}" aria-current="${n === name}">${T(s)}</button>`).join('')}</div>` : ''}
+      ${body}</div>` };
+}

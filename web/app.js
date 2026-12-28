@@ -1,0 +1,264 @@
+// 내 하네스: 서버가 읽어 준 구성을 배선도로 보인다. 고치는 기능은 없다.
+import { build, CORE, IDLE } from './model.js';
+import { broken, diagram } from './diagram.js';
+import { kindOf, panel } from './panel.js';
+import { icon, T } from './text.js';
+
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+const store = {
+  get(key) { try { return localStorage.getItem(key); } catch { return null; } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch { /* 저장을 막은 브라우저 */ } },
+};
+const canvas = $('#canvas');
+const world = $('#world');
+const side = $('#panel');
+const detail = $('#detail');
+const root = document.documentElement;
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const narrow = () => innerWidth <= 900; // app.css 의 @media 와 같은 값
+
+let model = null;
+let view = null; // diagram() 의 결과
+let open = null; // 가지가 펴진 크루원
+let selected = '';
+let tab = '';
+
+// 상세의 폭
+const PANEL_MIN = 360;
+let panelWidth = Number(store.get('harness-panel')) || Math.min(480, innerWidth * 0.42);
+const clampPanel = (w) => Math.round(Math.max(PANEL_MIN, Math.min(w, innerWidth * 0.6)));
+const panelNow = () => clampPanel(panelWidth);
+function sizePanel() {
+  const w = panelNow();
+  root.style.setProperty('--panel', `${w}px`);
+  root.style.setProperty('--covered', selected && !narrow() ? `${w}px` : '0px');
+  $('#grip').setAttribute('aria-valuenow', w);
+}
+
+// 이동과 확대
+let zoom = 1;
+let ox = 0;
+let oy = 0;
+function move(smooth) {
+  world.classList.toggle('smooth', Boolean(smooth));
+  world.style.transform = `translate(${ox}px, ${oy}px) scale(${zoom})`;
+  canvas.style.backgroundPosition = `${ox}px ${oy}px`;
+  canvas.style.backgroundSize = `${24 * zoom}px ${24 * zoom}px`;
+}
+// 상세가 가리지 않는 자리 안에 box 를 맞춘다
+function room() {
+  const covered = selected && !narrow() ? panelNow() : 0;
+  return { w: canvas.clientWidth - covered, h: canvas.clientHeight - 72 - 18 };
+}
+function fit([x1, y1, x2, y2], smooth) {
+  const { w, h } = room();
+  const pad = narrow() ? 12 : 24;
+  zoom = Math.min(1.25, (w - pad * 2) / (x2 - x1), h / (y2 - y1));
+  if (narrow()) zoom = Math.max(zoom, 0.62); // 폰에서는 줄이는 대신 끌어서 본다
+  ox = Math.max(pad, (w - (x2 - x1) * zoom) / 2) - x1 * zoom;
+  oy = 72 + Math.max(0, (h - (y2 - y1) * zoom) / 2) - y1 * zoom;
+  move(smooth);
+}
+function zoomAt(k, x, y) {
+  const next = Math.min(2, Math.max(0.25, zoom * k));
+  ox = x - ((x - ox) * next) / zoom;
+  oy = y - ((y - oy) * next) / zoom;
+  zoom = next;
+}
+function focusBox() {
+  if (selected === CORE) return view.boxes.core;
+  if (selected === IDLE) return view.boxes.idle;
+  if (!open) return view.bounds;
+  // 크루원이 많은 크루는 틀 전체를 넣으면 글자가 작아져, 고른 줄만 비춘다
+  const [, top, , bottom] = view.boxes.crew;
+  return (bottom - top) * 0.7 <= room().h ? view.boxes.crew : view.boxes.row;
+}
+
+// 가지가 펴지고 접힐 때 상자는 제자리에서 미끄러지고 선은 뒤따라 나타난다
+function redraw(member, smooth) {
+  if (open === member && world.firstChild) return;
+  const was = new Map($$('[data-key]', world).map((e) => [e.dataset.key, e.offsetTop]));
+  open = member;
+  view = diagram(model, open);
+  world.innerHTML = view.html;
+  if (!smooth || calm.matches) return;
+  for (const e of $$('[data-key]', world)) {
+    const shift = was.get(e.dataset.key) - e.offsetTop;
+    if (shift) e.animate([{ transform: `translateY(${shift}px)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.3,.7,.2,1)' });
+  }
+  $('.wires', world).animate([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }], { duration: 560 });
+  $$('.head, .item', world).forEach((e, i) => e.animate([{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: 160 + i * 14, fill: 'backwards', easing: 'ease-out' }));
+}
+
+// 고른 것과 이어진 길만 또렷하게
+function light() {
+  world.classList.toggle('chosen', Boolean(selected));
+  $$('.on:not(.bus, .spur)', world).forEach((e) => e.classList.remove('on'));
+  const on = (q) => $$(q, world).forEach((e) => e.classList.add('on'));
+  const line = (key) => on(`[data-wire="${key}"]`);
+  if (open) {
+    const path = new Set([open, ...open.prev]);
+    for (const m of open.prev) line(`next:${m.id}`);
+    for (let m = open; m.nextMember; m = m.nextMember) {
+      line(`next:${m.id}`);
+      if (path.has(m.nextMember)) break;
+      path.add(m.nextMember);
+    }
+    for (const m of path) { on(`[data-go="${m.id}"], [data-of="${m.id}"]`); line(`of:${m.id}`); }
+    on(`[data-me], [data-go="${CORE}"], [data-crew="${open.crew.key}"], .head, .item`);
+    line('me');
+    line(`crew:${open.crew.key}`);
+  } else if (selected === CORE) {
+    on('[data-me], .node, [data-of="core"], .crew:not([data-idle])');
+    on('[data-wire="me"], [data-wire="of:core"], [data-wire^="crew:"]');
+  } else if (selected === IDLE) on(`[data-idle], [data-go^="${IDLE}/"]`);
+}
+
+const address = () => selected + (tab && tab !== 'rules' ? `/${tab}` : '');
+function draw({ smooth = true, refit = true } = {}) {
+  redraw(model.byId(selected), smooth);
+  sizePanel();
+  side.classList.toggle('open', Boolean(selected));
+  side.inert = !selected;
+  if (selected) {
+    const scroll = $('.text', detail)?.scrollTop ?? 0;
+    const before = detail.dataset.of;
+    const p = panel(model, selected, tab);
+    tab = p.tab;
+    detail.innerHTML = p.html;
+    detail.dataset.of = address();
+    const text = $('.text', detail);
+    const current = $('.current', text);
+    if (current) text.scrollTop = current.offsetTop;
+    else if (before === detail.dataset.of) text.scrollTop = scroll;
+  }
+  light();
+  for (const e of $$('button[data-go]', world)) {
+    const pressed = e.matches('.node') ? e.dataset.go === selected
+      : e.matches('.head') ? e.dataset.kind === kindOf(tab)
+        : !e.matches('[data-more]') && e.dataset.go === address();
+    e.setAttribute('aria-pressed', pressed);
+  }
+  if (refit) fit(focusBox(), smooth);
+  history.replaceState(null, '', selected ? `#${encodeURI(address())}` : location.pathname);
+}
+function select(go) {
+  const i = go.indexOf('/');
+  const id = i < 0 ? go : go.slice(0, i);
+  const same = id === selected;
+  selected = id;
+  tab = i < 0 ? 'rules' : go.slice(i + 1);
+  draw({ refit: !same }); // 같은 크루원 안에서 다른 것을 볼 때는 배선도를 움직이지 않는다
+}
+function close() { selected = ''; tab = ''; draw(); }
+const focus = (where, attr, value) => $(`[data-${attr}="${CSS.escape(value)}"]`, where)?.focus({ preventScroll: true });
+
+async function copy(button) {
+  let done = true;
+  try { await navigator.clipboard.writeText(button.dataset.copy); } catch { done = false; }
+  const old = $('svg.i', button);
+  old.outerHTML = icon(done ? 'check' : 'x');
+  button.setAttribute('aria-label', done ? '복사됨' : '복사 안 됨');
+  setTimeout(() => { const now = $('svg.i', button); if (now) now.outerHTML = icon('copy'); button.removeAttribute('aria-label'); }, 1600);
+}
+
+let drag = null;
+let dragged = false;
+canvas.addEventListener('pointerdown', (e) => {
+  dragged = false;
+  if (e.button || e.target.closest('.box')) return;
+  drag = { x: e.clientX, y: e.clientY, ox, oy };
+});
+addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x;
+  const dy = e.clientY - drag.y;
+  if (!dragged && Math.hypot(dx, dy) < 5) return;
+  dragged = true;
+  canvas.classList.add('dragging');
+  ox = drag.ox + dx;
+  oy = drag.oy + dy;
+  move();
+});
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { drag = null; canvas.classList.remove('dragging'); });
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY / 200), e.clientX, e.clientY);
+  else { ox -= e.deltaX; oy -= e.deltaY; }
+  move();
+}, { passive: false });
+// 키보드로 옮겨 다닐 때 브라우저가 화면 밖 상자로 끌고 가지 않게
+canvas.addEventListener('scroll', () => { canvas.scrollTop = 0; canvas.scrollLeft = 0; });
+
+canvas.addEventListener('click', (e) => {
+  if (dragged) { dragged = false; e.stopPropagation(); }
+}, true);
+addEventListener('click', (e) => {
+  const hit = (q) => e.target.closest(q);
+  const go = hit('[data-go]');
+  if (hit('[data-copy]')) copy(hit('[data-copy]'));
+  else if (hit('#theme button')) {
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    store.set('harness-theme', root.dataset.theme);
+  } else if (hit('[data-zoom]')) {
+    const { w } = room();
+    const how = hit('[data-zoom]').dataset.zoom;
+    if (how === 'fit') fit(view.bounds, true);
+    else { zoomAt(how === 'plus' ? 1.2 : 1 / 1.2, w / 2, canvas.clientHeight / 2); move(true); }
+  } else if (go) {
+    const where = world.contains(go) ? world : detail;
+    if (go.matches('.node') && go.dataset.go === selected) close();
+    else select(go.dataset.go);
+    focus(where, 'go', go.dataset.go);
+  } else if (hit('[data-tab]')) {
+    tab = hit('[data-tab]').dataset.tab;
+    draw({ refit: false });
+    focus(detail, 'tab', tab);
+  } else if (hit('[data-close]') || (selected && hit('#canvas') && !hit('.box'))) leave();
+});
+function leave() { const from = selected; close(); focus(world, 'go', from); }
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && selected) leave(); });
+
+// 상세의 왼쪽 가장자리를 끌거나 화살표로 넓힌다
+const grip = $('#grip');
+function widen(w) {
+  panelWidth = clampPanel(w);
+  sizePanel();
+  fit(focusBox(), false);
+}
+grip.addEventListener('pointerdown', (e) => { grip.setPointerCapture(e.pointerId); side.classList.add('sizing'); });
+grip.addEventListener('pointermove', (e) => { if (grip.hasPointerCapture(e.pointerId)) widen(innerWidth - e.clientX); });
+grip.addEventListener('lostpointercapture', () => { side.classList.remove('sizing'); store.set('harness-panel', panelWidth); });
+grip.addEventListener('keydown', (e) => {
+  const step = { ArrowLeft: 24, ArrowRight: -24 }[e.key];
+  if (!step) return;
+  e.preventDefault();
+  widen(panelNow() + step);
+  store.set('harness-panel', panelWidth);
+});
+
+$('#theme').innerHTML = `<button class="theme" aria-label="밝은 화면 · 어두운 화면 바꾸기" title="밝은 화면 · 어두운 화면">${icon('sun')}${icon('moon')}</button>`;
+$('#zoom').innerHTML = [['minus', '축소'], ['fit', '전체 보기'], ['plus', '확대']].map(([k, s]) => `<button data-zoom="${k}" aria-label="${s}" title="${s}">${icon(k)}</button>`).join('');
+
+try {
+  const res = await fetch('/api/harness');
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  model = build(data);
+  const used = model.catalog.length - model.idle.length;
+  $('#stats').innerHTML = [['크루', model.crews.length], ['크루원', model.all.length], ['MCP', `${used} / ${model.catalog.length}`], ['스킬', model.skillCount]].map(([k, v]) => `<span>${T(k)}<b>${T(v)}</b></span>`).join('');
+  let start = '';
+  try { start = decodeURIComponent(location.hash.slice(1)); } catch { /* 잘못 적은 주소 */ }
+  const id = start.split('/')[0];
+  if (model.byId(id) || id === CORE || (id === IDLE && model.idle.length)) { selected = id; tab = start.slice(id.length + 1) || 'rules'; }
+  draw({ smooth: false });
+  addEventListener('resize', () => draw({ smooth: false }));
+} catch (e) {
+  view = broken(e.message, narrow());
+  world.innerHTML = view.html;
+  const card = $('.fail', world);
+  view.bounds[3] = card.offsetHeight;
+  fit(view.bounds, false);
+  addEventListener('resize', () => fit(view.bounds, false));
+}

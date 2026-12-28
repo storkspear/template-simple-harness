@@ -1,0 +1,31 @@
+// 서버가 준 값을 화면이 쓰기 좋게 잇는다: 앞뒤 크루원, 크루, 안 쓰는 MCP
+import { sections } from './text.js';
+
+export const MODEL = { sonnet: 'Sonnet', haiku: 'Haiku', inherit: '기본 모델' };
+// 크루원 id 에는 @ 를 쓸 수 없어 겹치지 않는다
+export const CORE = '@core';
+export const IDLE = '@idle';
+
+// 일을 나누는 표는 build 가 채우는 곳이라 제목이 없을 수 있다. 없으면 붙여서 다른 묶음과 나눈다.
+function coreSections(core) {
+  const text = core.replace(/^# .*\n+/, '')
+    .replace(/(^## .*\n+)?<!-- routes:start -->\n?/m, (all, title) => title ?? '## 담당 크루원\n')
+    .replace('<!-- routes:end -->', '');
+  return sections(text).map((s) => ({ ...s, title: s.title || '개요' }));
+}
+
+export function build(data) {
+  const crews = data.crews.map((c, i) => ({ ...c, key: `crew${i}` }));
+  const all = crews.flatMap((crew) => crew.members.map((m) => ({ ...m, crew, sections: sections(m.rules) })));
+  for (const m of all) m.nextMember = all.find((n) => n.job === m.next && n !== m) ?? null;
+  for (const m of all) m.prev = all.filter((n) => n.nextMember === m);
+  const byId = (id) => all.find((m) => m.id === id) ?? null;
+  const catalog = data.mcpCatalog.map((s) => ({ ...s, users: s.usedBy.map(byId) }));
+  return {
+    installed: data.installed, crews, all, byId, catalog,
+    idle: catalog.filter((s) => !s.users.length),
+    harnessSkills: data.harnessSkills,
+    skillCount: new Set([...data.harnessSkills, ...all.flatMap((m) => m.skills)].map((s) => s.name)).size,
+    coreLines: data.coreLines, coreSections: coreSections(data.core),
+  };
+}

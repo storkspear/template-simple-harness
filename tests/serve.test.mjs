@@ -60,27 +60,34 @@ const connects = (host, port) => new Promise((done) => {
   s.once('connect', () => end(true)).once('error', () => end(false)).once('timeout', () => end(false));
 });
 
-test('API 모양: format 7번의 키만, 값은 파일 그대로', async (t) => {
+test('API 모양: 정해 둔 키만, 값은 파일 그대로', async (t) => {
   const x = await setup(t);
   const r = await x.call('/api/harness');
   assert.equal(r.status, 200);
   assert.match(r.headers['content-type'], /^application\/json/);
   assert.equal(r.headers['cache-control'], 'no-store');
   const d = JSON.parse(r.body);
-  assert.deepEqual(Object.keys(d), ['core', 'crews', 'installed']);
+  assert.deepEqual(Object.keys(d), ['core', 'coreLines', 'crews', 'mcpCatalog', 'harnessSkills', 'installed']);
   assert.equal(d.core, fs.readFileSync(path.join(x.repo, 'harness/core.md'), 'utf8'));
   assert.equal(d.installed, false);
   const crews = JSON.parse(fs.readFileSync(path.join(x.repo, 'harness/crews.json'), 'utf8')).crews;
   assert.deepEqual(d.crews.map((c) => [c.id, c.name, c.members.map((m) => [m.id, m.name, m.job])]), crews.map((c) => [c.id, c.name, c.members.map((m) => [m.id, m.name, m.job])]));
   const members = d.crews.flatMap((c) => c.members);
   for (const m of members) {
-    assert.deepEqual(Object.keys(m), ['id', 'name', 'job', 'label', 'when', 'next', 'auto_next', 'model', 'mcp', 'skills', 'rules']);
+    assert.deepEqual(Object.keys(m), ['id', 'name', 'job', 'label', 'when', 'next', 'auto_next', 'model', 'mcp', 'skills', 'rules', 'rulesLines']);
     assert.equal(typeof m.auto_next, 'boolean');
-    for (const s of m.mcp) assert.deepEqual(Object.keys(s), ['name', 'label', 'use']); // config(명령, 환경 변수 이름)는 내보내지 않는다
+    for (const s of m.mcp) assert.deepEqual(Object.keys(s), ['name', 'label', 'use']);
+    assert.equal(m.rulesLines, m.rules.split('\n').length);
   }
   const dev = members.find((m) => m.job === 'developer');
   assert.deepEqual([dev.label, dev.next, dev.auto_next, dev.model, dev.mcp[0].name], ['개발자', 'qa', true, 'inherit', 'context7']);
-  assert.match(dev.rules, /^## 담당 업무/);
+  assert.match(dev.rules, /^## /);
+  assert.equal(d.coreLines, d.core.trimEnd().split('\n').length);
+  // 안 쓰는 MCP 까지 목록에 있고, 쓰는 크루원이 맞는다
+  const { servers } = JSON.parse(fs.readFileSync(path.join(x.repo, 'harness/mcp-catalog.json'), 'utf8'));
+  assert.deepEqual(d.mcpCatalog, Object.entries(servers).map(([name, s]) => ({ name, label: s.label, use: s.use, auth: s.auth, config: s.config, usedBy: members.filter((m) => m.mcp.some((v) => v.name === name)).map((m) => m.id) })));
+  assert.deepEqual(d.mcpCatalog.find((s) => s.name === 'context7').usedBy, ['developer-1']);
+  assert.deepEqual(d.mcpCatalog.find((s) => s.name === 'notion').usedBy, []);
 });
 
 test('요청마다 새로 읽음: 크루를 비우거나 설치하면 다음 요청에 보임', async (t) => {
@@ -92,6 +99,23 @@ test('요청마다 새로 읽음: 크루를 비우거나 설치하면 다음 요
   assert.deepEqual((await x.api()).crews, [{ id: 'empty', name: '빈 크루', members: [] }]);
   x.install();
   assert.equal((await x.api()).installed, true);
+});
+
+test('스킬 본문: 레포의 것은 앞 설정을 뗀 본문, 레포에 없으면 null, skills/ 밖은 읽지 않음', async (t) => {
+  const x = await setup(t);
+  const { harnessSkills } = await x.api();
+  assert.deepEqual(harnessSkills.map((s) => s.name), ['crew-builder', 'harness-view']);
+  for (const s of harnessSkills) {
+    assert.match(s.body, /^하네스 폴더: /);
+    assert.doesNotMatch(s.body, /\{\{|^description:/m);
+    assert.ok(s.body.includes(x.repo.replaceAll('\\', '/')), s.name);
+  }
+  fs.mkdirSync(path.join(x.repo, 'skills', 'mine'));
+  fs.writeFileSync(path.join(x.repo, 'skills', 'mine', 'SKILL.md'), '\uFEFF---\r\nname: mine\r\nallowed-tools: Read\r\n---\r\n## 작업 순서\r\n1. 하나\r\n');
+  fs.writeFileSync(path.join(x.repo, 'web-private', 'SKILL.md'), 'SECRET');
+  x.edit('jobs/qa.md', (s) => s.replace(/^skills: .*$/m, 'skills: [mine, elsewhere, plugin:thing, ../web-private]'));
+  const qa = (await x.api()).crews.flatMap((c) => c.members).find((m) => m.job === 'qa');
+  assert.deepEqual(qa.skills, [{ name: 'mine', body: '## 작업 순서\n1. 하나' }, { name: 'elsewhere', body: null }, { name: 'plugin:thing', body: null }, { name: '../web-private', body: null }]);
 });
 
 test('읽기 실패: 500 과 까닭을 내고, 고치면 다시 켜지 않아도 됨', async (t) => {
@@ -135,6 +159,7 @@ test('화면 파일은 web/ 안에서만', async (t) => {
   const home = await x.call('/?v=1');
   assert.deepEqual([home.status, home.headers['content-type']], [200, 'text/html; charset=utf-8']);
   assert.match(home.body, /화면/);
+  assert.match(home.headers['content-security-policy'], /default-src 'self'/);
   for (const url of ['/../harness/core.md', '/%2e%2e/harness/core.md', '/..%2fharness%2fcore.md', '/..%5charness%5ccore.md', '/../web-private/x.txt', '/..%2fweb-private/x.txt', '//etc/hosts', '/index.html%00', '/없음.js'.replace('없음', '%EC%97%86'), '/none.js', '/%zz']) {
     const r = await x.call(url);
     assert.equal(r.status, 404, url);

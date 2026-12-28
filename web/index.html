@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>내 하네스</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="app.css">
+  <script src="theme.js"></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main id="canvas">
+    <div id="world"></div>
+    <div class="bar">
+      <div class="bar-in">
+        <div class="box title"><h1><span class="t">내 하네스</span></h1><div class="stats" id="stats"></div></div>
+        <div class="box legend">
+          <span><i class="auto"></i><span class="t">자동</span></span>
+          <span><i class="ask"></i><span class="t">권함</span></span>
+        </div>
+        <div class="box zoom" id="zoom" role="group" aria-label="확대 · 축소"></div>
+        <div class="box" id="theme"></div>
+      </div>
+    </div>
+  </main>
+  <aside id="panel" aria-label="상세" inert>
+    <div id="grip" role="separator" aria-orientation="vertical" aria-label="상세 폭" tabindex="0"></div>
+    <div id="detail"></div>
+  </aside>
+</body>
+</html>

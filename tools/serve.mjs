@@ -10,17 +10,38 @@ const FIRST_PORT = 4780;
 const WEB = path.join(REPO, 'web');
 const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml' };
 
+const SKILLS = path.join(REPO, 'skills');
+const HARNESS_SKILLS = ['crew-builder', 'harness-view'];
+// 밖의 글꼴 · 스크립트를 부르지 않는다. 배선도의 자리는 style 속성으로 정하므로 그것만 연다.
+const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:";
+
+// 설치하면 보이는 글과 같게 {{HARNESS_REPO}} 를 채운다. 레포에 없는 스킬(~/.claude/skills 의 것)은 null.
+function skill(name) {
+  const file = path.join(SKILLS, name, 'SKILL.md');
+  if (path.basename(name) !== name || !fs.existsSync(file)) return { name, body: null };
+  const text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  return { name, body: text.replace(/^---\n[\s\S]*?\n---\n/, '').replaceAll('{{HARNESS_REPO}}', REPO.replaceAll('\\', '/')).trim() };
+}
+
+const lines = (text) => text.trimEnd().split('\n').length;
+
 // 켜 둔 채로 하네스를 고쳐도 새로 고침이면 보이도록 요청마다 읽는다.
 function view() {
   const { core, crews, jobs, servers } = readHarness();
   const member = ({ id, name, job }) => {
     const j = jobs[job];
     const mcp = j.mcp.map((n) => ({ name: n, label: servers[n].label, use: servers[n].use }));
-    return { id, name, job, label: j.label, when: j.when, next: j.next || '없음', auto_next: j.auto_next, model: j.model, mcp, skills: j.skills, rules: j.body };
+    return { id, name, job, label: j.label, when: j.when, next: j.next || '없음', auto_next: j.auto_next, model: j.model, mcp, skills: j.skills.map(skill), rules: j.body, rulesLines: lines(j.body) };
   };
+  const members = crews.flatMap((c) => c.members ?? []);
   return {
     core,
+    coreLines: lines(core),
     crews: crews.map((c) => ({ id: c.id, name: c.name, members: (c.members ?? []).map(member) })),
+    mcpCatalog: Object.entries(servers).map(([name, { label, use, auth, config }]) => ({
+      name, label, use, auth, config, usedBy: members.filter((m) => jobs[m.job].mcp.includes(name)).map((m) => m.id),
+    })),
+    harnessSkills: HARNESS_SKILLS.map(skill).filter((s) => s.body !== null),
     installed: readManifest()?.repo === REPO, // 다른 폴더의 하네스가 설치된 것은 이 크루를 부를 수 있다는 뜻이 아니다
   };
 }
@@ -36,7 +57,7 @@ function webFile(url) {
 
 const server = http.createServer((req, res) => {
   const send = (status, type, data, headers = {}) => {
-    res.writeHead(status, { 'Content-Type': `${type}; charset=utf-8`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers });
+    res.writeHead(status, { 'Content-Type': `${type}; charset=utf-8`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': CSP, ...headers });
     res.end(req.method === 'HEAD' ? undefined : data);
   };
   // 바깥 웹 페이지가 자기 도메인을 127.0.0.1 로 돌려 이 내용을 읽어 가는 것을 막는다(DNS rebinding).
