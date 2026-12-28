@@ -1,0 +1,272 @@
+// 임시 HOME 과 레포 사본에서만 돈다. 실제 ~/.claude 는 건드리지 않는다. 실행: node --test
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { parseJob } from '../tools/lib/harness.mjs';
+
+const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function setup(t, folder = '레포 사본') {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'simple-harness-')));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const repo = path.join(root, folder);
+  for (const d of ['harness', 'skills', 'tools']) fs.cpSync(path.join(SRC, d), path.join(repo, d), { recursive: true });
+  const home = path.join(root, 'home');
+  fs.mkdirSync(home);
+  const claude = path.join(home, '.claude');
+  const run = (tool, from = repo) => {
+    const r = spawnSync(process.execPath, [path.join(from, 'tools', `${tool}.mjs`)], { encoding: 'utf8', env: { ...process.env, SIMPLE_HARNESS_HOME: home } });
+    return { ok: r.status === 0, out: r.stdout + r.stderr };
+  };
+  const put = (rel, text) => { const f = path.join(home, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); return f; };
+  const edit = (rel, fn) => { const f = path.join(repo, 'harness', rel); fs.writeFileSync(f, fn(fs.readFileSync(f, 'utf8'))); };
+  return { root, repo, home, claude, run, put, edit, md: path.join(claude, 'CLAUDE.md'), manifest: () => JSON.parse(fs.readFileSync(path.join(claude, 'simple-harness', 'manifest.json'), 'utf8')) };
+}
+// 폴더와 파일 전부: 상대 경로 → 내용(base64)
+function snap(dir) {
+  return Object.fromEntries(fs.readdirSync(dir, { recursive: true }).sort().map((r) => {
+    const f = path.join(dir, r);
+    return [r, fs.statSync(f).isDirectory() ? 'dir' : fs.readFileSync(f).toString('base64')];
+  }));
+}
+const pass = (r) => assert.ok(r.ok, r.out);
+
+test('빈 HOME: 설치 → 목록 대조 → 다시 설치해도 같음 → 삭제하면 빈 HOME', (t) => {
+  const x = setup(t);
+  pass(x.run('install'));
+  const members = JSON.parse(fs.readFileSync(path.join(x.repo, 'harness/crews.json'), 'utf8')).crews.flatMap((c) => c.members);
+  assert.deepEqual(fs.readdirSync(path.join(x.claude, 'agents')).sort(), members.map((m) => `${m.id}.md`).sort());
+  assert.deepEqual(fs.readdirSync(path.join(x.claude, 'skills')).sort(), fs.readdirSync(path.join(SRC, 'skills')).filter((n) => n !== '.DS_Store').sort());
+  const onDisk = Object.entries(snap(x.claude)).filter(([, v]) => v !== 'dir').map(([k]) => path.join(x.claude, k));
+  assert.deepEqual(onDisk.filter((f) => f !== x.md && !f.startsWith(path.join(x.claude, 'simple-harness'))).sort(), x.manifest().files.sort());
+  assert.equal(fs.readFileSync(x.md, 'utf8'), `@${x.repo.replaceAll('\\', '/').replaceAll(' ', '\\ ')}/harness/core.md\n`);
+  assert.doesNotMatch(fs.readFileSync(path.join(x.claude, 'skills/crew-builder/SKILL.md'), 'utf8'), /\{\{/);
+  const first = snap(x.home);
+  pass(x.run('install'));
+  assert.deepEqual(snap(x.home), first);
+  pass(x.run('uninstall'));
+  assert.deepEqual(snap(x.home), {});
+  assert.match(x.run('uninstall').out, /설치된 것이 없습니다/);
+});
+
+for (const [name, text] of [['LF', '# 내 규칙\n- 하나\n'], ['끝 줄바꿈 없음', '# 내 규칙'], ['CRLF', '# 내 규칙\r\n- 하나\r\n'], ['빈 파일', ''], ['UTF-8 아닌 바이트', Buffer.from([0xb0, 0xa1, 0x0a])]]) {
+  test(`원래 쓰던 것이 있는 HOME(${name}): 삭제하면 바이트까지 같음`, (t) => {
+    const x = setup(t);
+    x.put('.claude/CLAUDE.md', text);
+    x.put('.claude/agents/mine.md', 'mine');
+    x.put('.claude/skills/mine/SKILL.md', 'mine');
+    x.put('.claude/settings.json', '{}');
+    const before = snap(x.home);
+    pass(x.run('install'));
+    const now = fs.readFileSync(x.md);
+    assert.ok(now.subarray(0, Buffer.byteLength(text)).equals(Buffer.from(text)));
+    pass(x.run('install'));
+    pass(x.run('build'));
+    pass(x.run('uninstall'));
+    assert.deepEqual(snap(x.home), before);
+  });
+}
+
+test('설치 뒤 고친 CLAUDE.md 는 고친 내용을 남기고 한 줄만 뺀다', (t) => {
+  const x = setup(t);
+  x.put('.claude/CLAUDE.md', 'a\n');
+  pass(x.run('install'));
+  fs.appendFileSync(x.md, 'b\n');
+  pass(x.run('uninstall'));
+  assert.equal(fs.readFileSync(x.md, 'utf8'), 'a\nb\n');
+});
+
+test('원래 import 줄을 직접 써 둔 CLAUDE.md 는 삭제해도 그대로', (t) => {
+  const x = setup(t, 'repo');
+  const line = `@${x.repo.replaceAll('\\', '/')}/harness/core.md\n`;
+  x.put('.claude/CLAUDE.md', line);
+  pass(x.run('install'));
+  pass(x.run('uninstall'));
+  assert.equal(fs.readFileSync(x.md, 'utf8'), line);
+});
+
+for (const rel of ['agents/qa-1.md', 'skills/crew-builder/SKILL.md', 'skills/harness-view/other.txt']) {
+  test(`같은 이름이 이미 있으면 아무것도 바꾸지 않고 멈춤: ${rel}`, (t) => {
+    const x = setup(t);
+    x.put(`.claude/${rel}`, 'mine');
+    const before = snap(x.root);
+    const r = x.run('install');
+    assert.equal(r.ok, false);
+    assert.match(r.out, /같은 이름이 이미 있어/);
+    assert.deepEqual(snap(x.root), before);
+  });
+}
+
+test('설치 뒤 더한 크루원의 이름이 사용자 파일과 겹치면 build 가 멈추고 그 파일은 그대로', (t) => {
+  const x = setup(t);
+  pass(x.run('install'));
+  x.put('.claude/agents/qa-2.md', 'mine');
+  x.edit('crews.json', (s) => s.replace('"qa-1"', '"qa-2"'));
+  const before = snap(x.home);
+  assert.equal(x.run('build').ok, false);
+  assert.deepEqual(snap(x.home), before);
+});
+
+// 끊긴 자리마다: 파일 쓰기를 n 번째에서 죽인 뒤 다시 설치하고 삭제한다.
+test('설치 도중 어느 쓰기에서 끊겨도 다시 설치하면 끝나고, 삭제하면 원래와 같음', (t) => {
+  const x = setup(t);
+  x.put('.claude/CLAUDE.md', '# 내 규칙');
+  x.put('.claude/agents/mine.md', 'mine');
+  pass(x.run('build'));
+  const before = snap(x.home);
+  const kill = path.join(x.root, 'kill.mjs');
+  fs.writeFileSync(kill, `import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
+let n = Number(process.env.KILL_AT);
+for (const f of ['writeFileSync','renameSync','copyFileSync','rmSync']) { const o = fs[f]; fs[f] = (...a) => { if (--n === 0) { if (f === 'writeFileSync') o(a[0], String(a[1]).slice(0, 5)); process.exit(9); } return o(...a); }; }
+syncBuiltinESMExports();`);
+  const dying = (tool, at) => spawnSync(process.execPath, ['--import', `file://${encodeURI(kill)}`, path.join(x.repo, 'tools', `${tool}.mjs`)], { env: { ...process.env, SIMPLE_HARNESS_HOME: x.home, KILL_AT: String(at) } }).status;
+  let full, cuts = 0;
+  for (let at = 1; at < 100; at++) {
+    const status = dying('install', at);
+    if (status === 0) break;
+    assert.equal(status, 9);
+    cuts++;
+    if (at % 2) { // 끊긴 채로 바로 지워도 원래와 같아야 한다
+      pass(x.run('uninstall'));
+      assert.deepEqual(snap(x.home), before, `설치 ${at}번째에서 끊긴 뒤 삭제`);
+    }
+    pass(x.run('install'));
+    const now = snap(x.home);
+    const m = path.join('.claude', 'simple-harness', 'manifest.json');
+    now[m] = JSON.stringify({ ...JSON.parse(Buffer.from(now[m], 'base64')), installedAt: 0 });
+    full ??= now;
+    assert.deepEqual(now, full, `설치 ${at}번째에서 끊긴 뒤 다시 설치`);
+    pass(x.run('uninstall'));
+    assert.deepEqual(snap(x.home), before, `설치 ${at}번째에서 끊긴 뒤 다시 설치하고 삭제`);
+  }
+  assert.ok(cuts > 10, `끊은 자리 ${cuts}곳`);
+  for (let at = 1; at < 100; at++) {
+    pass(x.run('install'));
+    const status = dying('uninstall', at);
+    pass(x.run('uninstall'));
+    assert.deepEqual(snap(x.home), before, `삭제 ${at}번째에서 끊긴 뒤 다시 삭제`);
+    if (status === 0) break;
+  }
+});
+
+test('레포를 옮기고 다시 설치하면 새 경로 한 줄만 남는다', (t) => {
+  const x = setup(t);
+  x.put('.claude/CLAUDE.md', 'a\n');
+  const before = snap(x.home);
+  pass(x.run('install'));
+  const moved = path.join(x.root, 'moved');
+  fs.renameSync(x.repo, moved);
+  pass(x.run('install', moved));
+  assert.equal(fs.readFileSync(x.md, 'utf8'), `a\n@${moved.replaceAll('\\', '/')}/harness/core.md\n`);
+  pass(x.run('uninstall', moved));
+  assert.deepEqual(snap(x.home), before);
+});
+
+test('링크로 둔 CLAUDE.md 는 링크가 그대로 남는다', { skip: process.platform === 'win32' }, (t) => {
+  const x = setup(t);
+  const real = x.put('dotfiles/CLAUDE.md', 'a\n');
+  fs.mkdirSync(x.claude);
+  fs.symlinkSync(real, x.md);
+  pass(x.run('install'));
+  assert.ok(fs.lstatSync(x.md).isSymbolicLink());
+  pass(x.run('uninstall'));
+  assert.ok(fs.lstatSync(x.md).isSymbolicLink());
+  assert.equal(fs.readFileSync(real, 'utf8'), 'a\n');
+});
+
+test('build: 크루원 · 스킬을 빼고 더한 것이 설치에 반영되고, 설치 전이면 .claude 를 만들지 않음', (t) => {
+  const x = setup(t);
+  assert.match(x.run('build').out, /아직 설치 전/);
+  assert.deepEqual(snap(x.home), {});
+  pass(x.run('install'));
+  x.edit('crews.json', () => JSON.stringify({ crews: [{ id: 'dev', name: '개발', members: [{ id: 'dev-9', name: '가', job: 'developer' }] }] }));
+  x.edit('jobs/developer.md', (s) => s.replace(/^mcp:.*$/m, 'mcp: [playwright, notion]').replace(/^skills:.*$/m, 'skills: [my-skill, nope]'));
+  fs.mkdirSync(path.join(x.repo, 'skills/my-skill'));
+  fs.writeFileSync(path.join(x.repo, 'skills/my-skill/SKILL.md'), 's');
+  const r = x.run('build');
+  pass(r);
+  assert.match(r.out, /스킬 nope/);
+  assert.doesNotMatch(r.out, /스킬 my-skill/);
+  assert.deepEqual(fs.readdirSync(path.join(x.claude, 'agents')), ['dev-9.md']);
+  assert.ok(fs.existsSync(path.join(x.claude, 'skills/my-skill/SKILL.md')));
+  const text = fs.readFileSync(path.join(x.claude, 'agents/dev-9.md'), 'utf8');
+  const servers = JSON.parse(/^mcpServers: (.*)$/m.exec(text)[1]);
+  assert.deepEqual(servers.map((s) => Object.keys(s)[0]), ['playwright', 'notion']);
+  assert.deepEqual(servers[1].notion, { type: 'http', url: 'https://mcp.notion.com/mcp' });
+  assert.doesNotMatch(text, /^model:/m);
+  assert.match(text, /^description: "가\(개발자, 개발\)\. /m);
+  pass(x.run('uninstall'));
+  assert.deepEqual(snap(x.home), {});
+});
+
+test('키가 필요한 MCP: env 는 에이전트 파일에서 빼고(환경 변수 상속) headers 는 이름으로 남김', (t) => {
+  const x = setup(t);
+  x.edit('mcp-catalog.json', () => JSON.stringify({ servers: {
+    playwright: { config: { type: 'stdio', command: 'npx', args: ['a'], env: { API_KEY: '${API_KEY}' } } },
+    context7: { config: { type: 'http', url: 'https://example.com', headers: { Authorization: 'Bearer ${API_KEY}' } } },
+  } }));
+  pass(x.run('install'));
+  const servers = (id) => JSON.parse(/^mcpServers: (.*)$/m.exec(fs.readFileSync(path.join(x.claude, `agents/${id}.md`), 'utf8'))[1]);
+  assert.deepEqual(servers('qa-1'), [{ playwright: { type: 'stdio', command: 'npx', args: ['a'] } }]);
+  assert.deepEqual(servers('developer-1')[0].context7.headers, { Authorization: 'Bearer ${API_KEY}' });
+});
+
+test('core.md 의 표: 자동은 (자동), 권하기는 id 만, 크루가 없어도 됨, 표 밖은 그대로', (t) => {
+  const x = setup(t);
+  const core = () => fs.readFileSync(path.join(x.repo, 'harness/core.md'), 'utf8');
+  const outside = (s) => s.replace(/<!-- routes:start -->[\s\S]*<!-- routes:end -->/, '');
+  const before = outside(core());
+  pass(x.run('build'));
+  assert.match(core(), /\| developer-1\(한별\) \| qa-1 \(자동\) \|/);
+  assert.match(core(), /\| curator-1\(새롬\) \| community-1 \|/);
+  assert.equal(outside(core()), before);
+  assert.ok(core().trimEnd().split('\n').length <= 40);
+  x.edit('crews.json', () => '{ "crews": [] }');
+  pass(x.run('install'));
+  assert.match(core(), /아직 크루원이 없습니다/);
+  assert.equal(outside(core()), before);
+});
+
+test('잘못 적은 구성은 어디인지 알리고 아무것도 바꾸지 않음', (t) => {
+  const cases = [
+    ['crews.json', (s) => s.replace('"qa-1"', '"../../evil"'), /영문 소문자/],
+    ['crews.json', (s) => s.replace('"qa-1"', '"cs-1"'), /겹칩니다: cs-1/],
+    ['crews.json', (s) => s.replace('"job": "qa"', '"job": "none"'), /직업 파일이 없습니다: none/],
+    ['crews.json', (s) => s.slice(1), /crews\.json/],
+    ['jobs/qa.md', (s) => s.replace(/^mcp:.*$/m, 'mcp: [ghost]'), /qa\.md: .*ghost/],
+    ['jobs/qa.md', (s) => s.replace(/^model:.*$/m, 'model: gpt'), /qa\.md: model/],
+    ['jobs/qa.md', (s) => s.replace(/^when:.*\n/m, ''), /qa\.md: label 과 when/],
+    ['jobs/developer.md', (s) => s.replace(/^next:.*$/m, 'next: ghost'), /없는 다음 직업: ghost/],
+    ['mcp-catalog.json', (s) => s.replace('"type": "http",', '"type": "http", "headers": { "Authorization": "Bearer abc" },'), /headers 의 Authorization 는 값을 직접/],
+    ['mcp-catalog.json', (s) => s.replace('"command": "npx",', '"command": "npx", "env": { "KEY": "abc" },'), /env 는 값을 직접/],
+    ['mcp-catalog.json', (s) => s.replace('"-y",', '"-y", "${KEY}",'), /args · url/],
+  ];
+  for (const [file, fn, expected] of cases) {
+    const x = setup(t);
+    pass(x.run('install'));
+    x.edit(file, fn);
+    const before = snap(x.root);
+    const r = x.run('build');
+    assert.equal(r.ok, false, `${file} ${expected}`);
+    assert.match(r.out, expected);
+    assert.deepEqual(snap(x.root), before);
+  }
+});
+
+test('직업 설정 읽기: 뒤 설명은 떼고 해시태그와 콜론은 남김, CRLF 는 읽는 쪽에서 맞춤', () => {
+  const job = parseJob('---\nwhen: 글과 #해시태그: 쓸 때   # 설명\nnext: 없음            # 다음 직업\nmcp: [a, b]  # 목록\nskills: []\n---\n## 맡은 일\n');
+  assert.deepEqual(job, { when: '글과 #해시태그: 쓸 때', next: '없음', mcp: ['a', 'b'], skills: [], body: '## 맡은 일' });
+});
+
+test('CRLF 로 받은 레포에서도 같은 결과', (t) => {
+  const x = setup(t);
+  pass(x.run('install'));
+  const agents = snap(path.join(x.claude, 'agents'));
+  for (const f of ['core.md', 'crews.json', ...fs.readdirSync(path.join(x.repo, 'harness/jobs')).map((n) => `jobs/${n}`)]) x.edit(f, (s) => s.replaceAll('\n', '\r\n'));
+  pass(x.run('build'));
+  assert.deepEqual(snap(path.join(x.claude, 'agents')), agents);
+});

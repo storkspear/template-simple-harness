@@ -1,0 +1,107 @@
+// harness/ 의 글을 읽어 검사하고, 에이전트 파일과 core.md 의 표를 글로 만든다. 여기서는 아무것도 쓰지 않는다.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const MODELS = ['sonnet', 'haiku', 'inherit'];
+const START = '<!-- routes:start -->';
+const END = '<!-- routes:end -->';
+
+const read = (file) => fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+
+// 「키: 값」 한 줄과 [a, b] 목록만 읽는다. 뒤에 붙은 설명은 「 # 」 처럼 # 다음이 빈칸일 때만 뗀다(#해시태그 를 지우지 않으려고).
+export function parseJob(text) {
+  const m = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(text);
+  if (!m) throw new Error('맨 위에 --- 로 감싼 설정이 없습니다');
+  const meta = {};
+  for (const line of m[1].split('\n')) {
+    if (!line.trim() || line.startsWith('#')) continue;
+    const kv = /^([a-z_]+):(.*)$/.exec(line);
+    if (!kv) throw new Error(`설정 줄을 읽을 수 없습니다: ${line}`);
+    const value = kv[2].replace(/\s#\s.*$/, '').trim();
+    const list = /^\[(.*)\]$/.exec(value);
+    meta[kv[1]] = list ? list[1].split(',').map((s) => s.trim()).filter(Boolean) : value.replace(/^(["'])(.*)\1$/, '$2');
+  }
+  return { ...meta, body: m[2].trim() };
+}
+
+export function readHarness(repo = REPO) {
+  const dir = path.join(repo, 'harness');
+  const errors = [];
+  const json = (name) => {
+    try { return JSON.parse(read(path.join(dir, name))); } catch (e) { throw new Error(`harness/${name}: ${e.message}`); }
+  };
+  const crews = json('crews.json').crews;
+  const servers = json('mcp-catalog.json').servers;
+  if (!Array.isArray(crews) || !servers) throw new Error('crews.json 의 crews 또는 mcp-catalog.json 의 servers 가 없습니다');
+
+  const jobs = {};
+  for (const file of fs.readdirSync(path.join(dir, 'jobs')).filter((f) => f.endsWith('.md')).sort()) {
+    const id = file.slice(0, -3);
+    const bad = (msg) => errors.push(`harness/jobs/${file}: ${msg}`);
+    try {
+      const job = parseJob(read(path.join(dir, 'jobs', file)));
+      jobs[id] = job;
+      if (!ID.test(id)) bad('파일 이름은 영문 소문자 · 숫자 · - 만 씁니다');
+      if (!job.label || !job.when) bad('label 과 when 이 필요합니다');
+      if (!MODELS.includes(job.model)) bad(`model 은 ${MODELS.join(' · ')} 가운데 하나입니다`);
+      for (const key of ['mcp', 'skills']) if (!Array.isArray(job[key])) bad(`${key} 는 [a, b] 꼴입니다`);
+      for (const name of [].concat(job.mcp ?? [])) if (!Object.hasOwn(servers, name)) bad(`mcp-catalog.json 에 없는 MCP: ${name}`);
+    } catch (e) { bad(e.message); }
+  }
+  for (const [id, job] of Object.entries(jobs)) {
+    if (job.next && job.next !== '없음' && !jobs[job.next]) errors.push(`harness/jobs/${id}.md: 없는 다음 직업: ${job.next}`);
+  }
+  for (const [name, { config = {} }] of Object.entries(servers)) {
+    const bad = (msg) => errors.push(`mcp-catalog.json ${name}: ${msg}`);
+    for (const [key, value] of Object.entries(config.env ?? {})) if (value !== `\${${key}}`) bad(`env 는 값을 직접 쓰지 말고 "${key}": "\${${key}}" 처럼 같은 이름으로 적습니다`);
+    for (const [key, value] of Object.entries(config.headers ?? {})) if (!/\$\{\w+/.test(value)) bad(`headers 의 ${key} 는 값을 직접 쓰지 말고 \${환경변수} 로 적습니다`);
+    if (/\$\{/.test(JSON.stringify([config.command, config.args, config.url]))) bad('command · args · url 의 ${…} 는 바뀌지 않습니다. env 나 headers 로 적습니다');
+  }
+  const seen = new Set();
+  for (const item of crews.flatMap((c) => [c, ...(c.members ?? [])])) {
+    if (!ID.test(item.id ?? '')) errors.push(`crews.json: id 는 영문 소문자 · 숫자 · - 만 씁니다: ${item.id}`);
+    if (!item.name) errors.push(`crews.json: ${item.id} 의 name 이 없습니다`);
+  }
+  for (const m of crews.flatMap((c) => c.members ?? [])) {
+    if (seen.has(m.id)) errors.push(`crews.json: 크루원 id 가 겹칩니다: ${m.id}`);
+    seen.add(m.id);
+    if (!Object.hasOwn(jobs, m.job)) errors.push(`crews.json: ${m.id} 의 직업 파일이 없습니다: ${m.job}`);
+  }
+  if (errors.length) throw new Error(errors.join('\n'));
+  return { core: read(path.join(dir, 'core.md')), crews, jobs, servers };
+}
+
+// 에이전트 파일 안에서는 Claude Code 가 env 의 ${KEY} 를 바꿔 주지 않아 글자 그대로 전달된다(2.1.358 에서 확인).
+// 사용자의 환경 변수는 서버가 물려받으므로 env 를 빼면 진짜 값이 간다. headers 의 ${KEY} 는 바뀐다.
+const inlineConfig = ({ env, ...config }) => config;
+
+// JSON 은 YAML 로도 읽히므로 한 줄 JSON 으로 적는다(YAML 라이브러리를 쓰지 않으려고).
+export function agentFile(member, crew, h) {
+  const job = h.jobs[member.job];
+  const head = [`name: ${member.id}`, `description: ${JSON.stringify(`${member.name}(${job.label}, ${crew.name}). ${job.when}`)}`];
+  if (job.model !== 'inherit') head.push(`model: ${job.model}`);
+  if (job.mcp.length) head.push(`mcpServers: ${JSON.stringify(job.mcp.map((n) => ({ [n]: inlineConfig(h.servers[n].config) })))}`);
+  if (job.skills.length) head.push(`skills: ${JSON.stringify(job.skills)}`);
+  return `---\n${head.join('\n')}\n---\n<!-- simple-harness 가 만든 파일입니다. harness/jobs/${member.job}.md 를 고치고 build 하세요 -->\n${job.body}\n`;
+}
+
+export function coreWithRoutes(h) {
+  const a = h.core.indexOf(START);
+  const b = h.core.indexOf(END);
+  if (a < 0 || b < a) throw new Error(`harness/core.md 에 ${START} 와 ${END} 가 있어야 합니다`);
+  const members = h.crews.flatMap((c) => c.members ?? []);
+  const cell = (s) => s.replaceAll('|', '\\|');
+  // 같은 직업은 한 줄로 묶는다. 이 표는 모든 대화에 실리므로 줄 수가 곧 토큰이다.
+  const rows = [...new Set(members.map((m) => m.job))].map((id) => {
+    const job = h.jobs[id];
+    const who = members.filter((m) => m.job === id).map((m) => `${m.id}(${m.name})`).join(', ');
+    const next = members.find((m) => m.job === job.next)?.id;
+    return `| ${cell(job.when)} | ${cell(who)} | ${next ? next + (job.auto_next === 'true' ? ' (자동)' : '') : '없음'} |`;
+  });
+  if (!rows.length) rows.push('| 아직 크루원이 없습니다. 모두 직접 합니다 | 없음 | 없음 |');
+  const table = ['| 이런 일 | 누구(에이전트) | 다음 |', '|---|---|---|', ...rows].join('\n');
+  return `${h.core.slice(0, a)}${START}\n${table}\n${h.core.slice(b)}`;
+}
