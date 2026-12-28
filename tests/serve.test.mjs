@@ -228,7 +228,7 @@ test('모델 바꾸기: 다른 폴더의 하네스가 설치된 HOME 은 건드�
   const manifest = path.join(x.home, '.claude/simple-harness/manifest.json');
   fs.writeFileSync(manifest, JSON.stringify({ ...JSON.parse(fs.readFileSync(manifest, 'utf8')), repo: path.join(x.root, '다른 곳') }));
   const before = snap(x.home);
-  assert.equal((await post(x, { job: 'qa', model: 'haiku' })).status, 200);
+  assert.equal((await post(x, { job: 'qa', model: 'haiku' })).status, 500);
   assert.deepEqual(snap(x.home), before);
 });
 
@@ -265,6 +265,57 @@ test('모델 바꾸기: 에이전트 파일에 반영하지 못하면 규칙서�
   assert.equal(r.status, 500);
   assert.match(JSON.parse(r.body).error, /mine\.md/);
   assert.deepEqual(snap(x.root), before);
+});
+
+// ── 재설계 상황표의 모델 바꾸기(4 · 6 · 7 · 8 · 9) ──
+const addMember = (x, id) => x.edit('teams.json', (s) => JSON.stringify({ teams: [...JSON.parse(s).teams, { id: 'more', name: '둘째', members: [{ id, name: '둘', job: 'qa' }] }] }));
+
+test('상황 6: 같은 직업의 둘째 에이전트 파일이 읽기 전용이면 500, 직업 파일과 두 에이전트 모두 이전 모델', async (t) => {
+  const x = await setup(t);
+  addMember(x, 'qa-2');
+  x.install();
+  const file = path.join(x.home, '.claude/agents/qa-2.md');
+  fs.chmodSync(file, 0o444);
+  const before = snap(x.root);
+  const r = await post(x, { job: 'qa', model: 'haiku' });
+  assert.equal(r.status, 500);
+  assert.ok(JSON.parse(r.body).error);
+  assert.deepEqual(snap(x.root), before);
+  fs.chmodSync(file, 0o644);
+  assert.equal((await post(x, { job: 'qa', model: 'haiku' })).status, 200);
+  for (const id of ['qa-1', 'qa-2']) assert.match(agent(x, id), /^model: haiku$/m);
+});
+
+test('상황 7: 더하고 build 하지 않은 팀원은 모델을 바꿔도 설치되지 않고, 그 직업 파일과 설치된 에이전트만 바뀜', async (t) => {
+  const x = await setup(t);
+  x.install();
+  addMember(x, 'qa-2');
+  x.edit('jobs/cs.md', (s) => `${s}- 아직 build 하지 않은 줄\n`);
+  fs.mkdirSync(path.join(x.repo, 'skills/new-one'));
+  fs.writeFileSync(path.join(x.repo, 'skills/new-one/SKILL.md'), 's');
+  const before = snap(x.root);
+  assert.equal((await post(x, { job: 'qa', model: 'haiku' })).status, 200);
+  const after = snap(x.root);
+  assert.deepEqual(Object.keys(after), Object.keys(before));
+  const changed = Object.keys(after).filter((k) => after[k] !== before[k]).map((k) => path.join(x.root, k));
+  assert.deepEqual(changed.sort(), [path.join(x.home, '.claude/agents/qa-1.md'), path.join(x.repo, 'harness/jobs/qa.md')].sort());
+});
+
+test('상황 4 · 8 · 9: 다른 폴더의 설치이거나 설치 기록이 손상됐으면 모델 바꾸기도 멈추고 아무것도 바꾸지 않음', async (t) => {
+  const x = await setup(t);
+  x.install();
+  assert.equal((await x.api()).installed, true);
+  const manifest = path.join(x.home, '.claude/simple-harness/manifest.json');
+  const good = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+  for (const [m, why] of [[{ ...good, repo: path.join(x.root, 'A') }, /--move/], [{ ...good, files: [...good.files, path.join(x.root, 'x.md')] }, /손상/], [{ ...good, createdDirs: [x.root] }, /손상/]]) {
+    fs.writeFileSync(manifest, JSON.stringify(m));
+    const before = snap(x.root);
+    const r = await post(x, { job: 'qa', model: 'haiku' });
+    assert.equal(r.status, 500);
+    assert.match(JSON.parse(r.body).error, why);
+    assert.deepEqual(snap(x.root), before);
+    assert.equal((await x.api()).installed, false); // 화면은 그대로 열린다
+  }
 });
 
 test('팀 규칙: 있는 팀은 본문과 줄 수, 없는 팀은 null, 요청마다 새로 읽음', async (t) => {

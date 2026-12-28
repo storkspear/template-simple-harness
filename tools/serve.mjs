@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { coreLineCount, lineCount, MODELS, REPO, readHarness } from './lib/harness.mjs';
-import { readManifest, sync } from './lib/files.mjs';
+import { changeModel, own } from './lib/files.mjs';
 
 const HOST = '127.0.0.1';
 const FIRST_PORT = 4780;
@@ -46,27 +46,17 @@ function view() {
       name, label, use, auth, config, usedBy: members.filter((m) => jobs[m.job].mcp.includes(name)).map((m) => m.id),
     })),
     harnessSkills: HARNESS_SKILLS.map(skill).filter((s) => s.body !== null),
-    installed: readManifest()?.repo === REPO, // 다른 폴더의 하네스가 설치된 것은 이 팀을 부를 수 있다는 뜻이 아니다
+    installed: own().state === 'mine', // 다른 폴더의 하네스가 설치된 것은 이 팀을 부를 수 있다는 뜻이 아니다
   };
 }
 
 class Refused extends Error {}
 
-// 직업의 model 값만 바꾸고 나머지는 바이트까지 그대로 둔다(그래서 latin1). 설치되어 있으면 build 까지 하고, 그것이 실패하면 되돌린다.
+// 바꾸는 것은 그 직업의 model 한 줄과 이미 설치된 그 직업의 에이전트 파일뿐이다. 하나라도 실패하면 모두 이전 값이다.
 function setModel({ job, model } = {}) {
   if (typeof model !== 'string' || !MODELS.includes(model)) throw new Refused(`모델은 ${MODELS.join(' · ')} 가운데 하나입니다`);
   if (typeof job !== 'string' || !Object.hasOwn(readHarness().jobs, job)) throw new Refused('없는 직업입니다');
-  const file = path.join(REPO, 'harness', 'jobs', `${job}.md`);
-  const old = fs.readFileSync(file, 'latin1');
-  const [head] = /^(?:\xEF\xBB\xBF)?---\r?\n[\s\S]*?\r?\n---/.exec(old);
-  const next = head.replace(/^(model:[ \t]*)("[^"\r\n]*"|'[^'\r\n]*'|[^\s#]+)/gm, `$1${model}`);
-  const write = (text) => {
-    const tmp = `${file}.simple-harness-tmp`; // 쓰다가 끊겨도 규칙서가 남게 옆에 다 쓴 뒤 바꾼다
-    fs.writeFileSync(tmp, text, { encoding: 'latin1', mode: fs.statSync(file).mode });
-    fs.renameSync(tmp, file);
-  };
-  write(next + old.slice(head.length));
-  try { if (readManifest()?.repo === REPO) sync(); } catch (e) { write(old); throw e; }
+  changeModel(job, model);
 }
 
 function webFile(url) {

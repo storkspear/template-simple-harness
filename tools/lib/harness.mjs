@@ -36,6 +36,12 @@ export function parseJob(text) {
   return { ...meta, auto_next: meta.auto_next === 'true', body: m[2].trim() };
 }
 
+// 직업 파일의 model 값만 바꾼다. 나머지는 바이트까지 그대로 두려고 latin1 로 읽은 글을 받는다.
+export function withModel(raw, model) {
+  const [head] = /^(?:\xEF\xBB\xBF)?---\r?\n[\s\S]*?\r?\n---/.exec(raw);
+  return head.replace(/^(model:[ \t]*)("[^"\r\n]*"|'[^'\r\n]*'|[^\s#]+)/gm, `$1${model}`) + raw.slice(head.length);
+}
+
 // 팀 규칙은 없어도 된다. 「## 제목」 마다 나누고, 항목 아래 들여 쓴 줄은 그 항목에 잇는다.
 function readTeamRules(file) {
   const body = fs.existsSync(file) ? read(file).trim() : '';

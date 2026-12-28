@@ -2,38 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { SRC, setup, snap, pass } from './setup.mjs';
 import { coreLineCount, parseJob, readHarness } from '../tools/lib/harness.mjs';
-
-const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-
-function setup(t, folder = '레포 사본') {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'simple-harness-')));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const repo = path.join(root, folder);
-  for (const d of ['harness', 'skills', 'tools']) fs.cpSync(path.join(SRC, d), path.join(repo, d), { recursive: true });
-  const home = path.join(root, 'home');
-  fs.mkdirSync(home);
-  const claude = path.join(home, '.claude');
-  const run = (tool, from = repo) => {
-    const r = spawnSync(process.execPath, [path.join(from, 'tools', `${tool}.mjs`)], { encoding: 'utf8', env: { ...process.env, SIMPLE_HARNESS_HOME: home } });
-    return { ok: r.status === 0, out: r.stdout + r.stderr };
-  };
-  const put = (rel, text) => { const f = path.join(home, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); return f; };
-  const edit = (rel, fn) => { const f = path.join(repo, 'harness', rel); fs.writeFileSync(f, fn(fs.readFileSync(f, 'utf8'))); };
-  return { root, repo, home, claude, run, put, edit, md: path.join(claude, 'CLAUDE.md'), manifest: () => JSON.parse(fs.readFileSync(path.join(claude, 'simple-harness', 'manifest.json'), 'utf8')) };
-}
-// 폴더와 파일 전부: 상대 경로 → 내용(base64)
-function snap(dir) {
-  return Object.fromEntries(fs.readdirSync(dir, { recursive: true }).sort().map((r) => {
-    const f = path.join(dir, r);
-    return [r, fs.statSync(f).isDirectory() ? 'dir' : fs.readFileSync(f).toString('base64')];
-  }));
-}
-const pass = (r) => assert.ok(r.ok, r.out);
 
 test('빈 HOME: 설치 → 목록 대조 → 다시 설치해도 같음 → 삭제하면 빈 HOME', (t) => {
   const x = setup(t);
@@ -160,7 +132,7 @@ test('레포를 옮기고 다시 설치하면 새 경로 한 줄만 남는다', 
   pass(x.run('install'));
   const moved = path.join(x.root, 'moved');
   fs.renameSync(x.repo, moved);
-  pass(x.run('install', moved));
+  pass(x.run('install', moved, { args: ['--move'] }));
   assert.equal(fs.readFileSync(x.md, 'utf8'), `a\n@${moved.replaceAll('\\', '/')}/harness/core.md\n`);
   pass(x.run('uninstall', moved));
   assert.deepEqual(snap(x.home), before);
