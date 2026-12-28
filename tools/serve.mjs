@@ -16,18 +16,20 @@ const SKILLS = path.join(REPO, 'skills');
 const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:";
 
 // 설치하면 보이는 글과 같게 {{HARNESS_REPO}} 를 채운다. 레포에 없는 스킬(~/.claude/skills 의 것)은 null.
-function skill(name) {
+function skill(name, catalog) {
   const s = readSkill(SKILLS, name);
-  return s ? { name, description: s.description, body: s.body.replaceAll('{{HARNESS_REPO}}', REPO.replaceAll('\\', '/')) } : { name, description: '', body: null };
+  const { label = '', use = '' } = catalog[name] ?? {};
+  return { name, label, use, description: s?.description ?? '', body: s?.body.replaceAll('{{HARNESS_REPO}}', REPO.replaceAll('\\', '/')) ?? null };
 }
 
 // 켜 둔 채로 하네스를 고쳐도 새로 고침이면 보이도록 요청마다 읽는다.
 function view() {
-  const { core, teams, jobs, servers, limits } = readHarness();
+  const { core, teams, jobs, servers, catalog, limits } = readHarness();
+  const skills = (names) => names.map((n) => skill(n, catalog));
   const member = ({ id, name, job }) => {
     const j = jobs[job];
     const mcp = j.mcp.map((n) => ({ name: n, label: servers[n].label, use: servers[n].use }));
-    return { id, name, job, label: j.label, when: j.when, next: j.next || '없음', auto_next: j.auto_next, model: j.model, mcp, skills: j.skills.map(skill), preload: j.preload.map(skill), rules: j.body, rulesLines: lineCount(j.body) };
+    return { id, name, job, label: j.label, when: j.when, next: j.next || '없음', auto_next: j.auto_next, model: j.model, mcp, skills: skills(j.skills), preload: skills(j.preload), rules: j.body, rulesLines: lineCount(j.body) };
   };
   const members = teams.flatMap((c) => c.members ?? []);
   return {
@@ -38,7 +40,7 @@ function view() {
     mcpCatalog: Object.entries(servers).map(([name, { label, use, auth, config }]) => ({
       name, label, use, auth, config, usedBy: members.filter((m) => jobs[m.job].mcp.includes(name)).map((m) => m.id),
     })),
-    harnessSkills: HARNESS_SKILLS.map(skill).filter((s) => s.body !== null),
+    harnessSkills: skills(HARNESS_SKILLS).filter((s) => s.body !== null),
     installed: own().state === 'mine', // 다른 폴더의 하네스가 설치된 것은 이 팀을 부를 수 있다는 뜻이 아니다
   };
 }

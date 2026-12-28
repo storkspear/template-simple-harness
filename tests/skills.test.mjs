@@ -150,12 +150,26 @@ test('점검: 미리 싣는 스킬의 본문이 150줄을 넘으면 알리고, �
 
 const files = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && e.name !== '.DS_Store').map((e) => path.join(e.parentPath, e.name));
 
+test('표시 이름: 레포에 든 스킬 12개 모두 12자 이하의 한국어 label 과 「…때」로 끝나는 use 가 있음', () => {
+  const { catalog } = readHarness(SRC);
+  const names = fs.readdirSync(path.join(SRC, 'skills')).filter((n) => n !== '.DS_Store');
+  assert.equal(names.length, 12);
+  for (const name of names) {
+    const { label, use, included } = catalog[name] ?? {};
+    assert.match(label ?? '', /^(?=.*[가-힣]).{1,12}$/, name);
+    assert.match(use ?? '', /^[^\n]+때$/, name);
+    assert.equal(included, true, name);
+  }
+  assert.equal(new Set(names.map((n) => catalog[n].label)).size, names.length);
+});
+
 test('가져온 스킬: 라이선스 전문과 출처가 있고, 폴더 밖을 가리키지 않고, 목록과 맞음', () => {
   const { catalog, jobs, servers } = readHarness(SRC);
   const dir = path.join(SRC, 'skills');
-  const included = Object.keys(catalog).filter((n) => catalog[n].included).sort();
+  const included = Object.keys(catalog).filter((n) => catalog[n].included && !HARNESS_SKILLS.includes(n)).sort();
   assert.deepEqual(fs.readdirSync(dir).filter((n) => n !== '.DS_Store').sort(), [...HARNESS_SKILLS, ...included].sort());
   for (const [name, s] of Object.entries(catalog)) {
+    if (HARNESS_SKILLS.includes(name)) continue; // 밖에서 가져온 것이 아니라 출처도 맞는 직업도 없다
     assert.ok(s.use.endsWith('때') && s.license && s.jobs.length && typeof s.included === 'boolean', name);
     assert.match(s.source, /^https:\/\/github\.com\/[^/]+\/[^/]+\/tree\/main\/\S+$/, name);
     for (const job of s.jobs) assert.ok(jobs[job], `${name}: ${job}`);

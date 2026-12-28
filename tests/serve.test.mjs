@@ -75,9 +75,14 @@ test('API 모양: 정해 둔 키만, 값은 파일 그대로', async (t) => {
   const teams = JSON.parse(fs.readFileSync(path.join(x.repo, 'harness/teams.json'), 'utf8')).teams;
   assert.deepEqual(d.teams.map((c) => [c.id, c.name, c.members.map((m) => [m.id, m.name, m.job])]), teams.map((c) => [c.id, c.name, c.members.map((m) => [m.id, m.name, m.job])]));
   const members = d.teams.flatMap((c) => c.members);
+  const { skills: catalog } = JSON.parse(fs.readFileSync(path.join(x.repo, 'harness/skills-catalog.json'), 'utf8'));
   for (const m of members) {
     assert.deepEqual(Object.keys(m), ['id', 'name', 'job', 'label', 'when', 'next', 'auto_next', 'model', 'mcp', 'skills', 'preload', 'rules', 'rulesLines']);
-    for (const s of [...m.skills, ...m.preload]) assert.ok(s.body && s.description, s.name);
+    for (const s of [...m.skills, ...m.preload]) {
+      assert.deepEqual(Object.keys(s), ['name', 'label', 'use', 'description', 'body']);
+      assert.ok(s.body && s.description, s.name);
+      assert.deepEqual([s.label, s.use], [catalog[s.name].label, catalog[s.name].use]);
+    }
     assert.equal(typeof m.auto_next, 'boolean');
     for (const s of m.mcp) assert.deepEqual(Object.keys(s), ['name', 'label', 'use']);
     assert.equal(m.rulesLines, m.rules.split('\n').length);
@@ -113,7 +118,7 @@ test('스킬 본문: 레포의 것은 앞 설정을 뗀 본문, 레포에 없으
   const { harnessSkills } = await x.api();
   assert.deepEqual(harnessSkills.map((s) => s.name), ['team-builder', 'harness-view', 'report']);
   for (const s of harnessSkills) {
-    assert.ok(s.description.length > 10);
+    assert.ok(s.description.length > 10 && s.label && s.use, s.name);
     assert.doesNotMatch(s.body, /\{\{|^description:/m);
     if (s.name === 'report') continue; // 하네스 폴더를 고치거나 읽지 않는다
     assert.match(s.body, /^하네스 폴더: /);
@@ -124,12 +129,16 @@ test('스킬 본문: 레포의 것은 앞 설정을 뗀 본문, 레포에 없으
   fs.writeFileSync(path.join(x.repo, 'web-private', 'SKILL.md'), 'SECRET');
   x.edit('jobs/qa.md', (s) => s.replace(/^skills: .*$/m, 'skills: [mine, elsewhere, plugin:thing, ../web-private]'));
   const qa = (await x.api()).teams.flatMap((c) => c.members).find((m) => m.job === 'qa');
-  assert.deepEqual(qa.skills, [{ name: 'mine', description: '', body: '## 작업 순서\n1. 하나' }, ...['elsewhere', 'plugin:thing', '../web-private'].map((name) => ({ name, description: '', body: null }))]);
+  assert.deepEqual(qa.skills, [{ name: 'mine', label: '', use: '', description: '', body: '## 작업 순서\n1. 하나' }, ...['elsewhere', 'plugin:thing', '../web-private'].map((name) => ({ name, label: '', use: '', description: '', body: null }))]);
+  // 목록에 적으면 레포에 없는 스킬(~/.claude/skills 의 것)도 표시 이름이 나온다. 하나만 적으면 나머지는 빈 문자열
+  x.edit('skills-catalog.json', (s) => { const c = JSON.parse(s); Object.assign(c.skills, { mine: { label: '내 스킬' }, elsewhere: { label: '다른 곳', use: '시험할 때' } }); return JSON.stringify(c); });
+  const named = (await x.api()).teams.flatMap((c) => c.members).find((m) => m.job === 'qa').skills;
+  assert.deepEqual(named.slice(0, 2).map((s) => [s.label, s.use, s.body === null]), [['내 스킬', '', false], ['다른 곳', '시험할 때', true]]);
   // 설명은 한 줄이거나, 따옴표로 감쌌거나, 여러 줄(> · |)이다
   for (const [text, want] of [['description: 표를 정리한다: 빠르게', '표를 정리한다: 빠르게'], ['description: "따옴표 안"', '따옴표 안'], ['description: >\n  첫 줄\n  둘째 줄\nlicense: MIT', '첫 줄 둘째 줄'], ['description: |-\n  첫 줄\n\n  둘째 줄', '첫 줄 둘째 줄']]) {
     fs.writeFileSync(path.join(x.repo, 'skills', 'mine', 'SKILL.md'), `---\nname: mine\n${text}\n---\n본문\n`);
     const [mine] = (await x.api()).teams.flatMap((c) => c.members).find((m) => m.job === 'qa').skills;
-    assert.deepEqual(mine, { name: 'mine', description: want, body: '본문' });
+    assert.deepEqual(mine, { name: 'mine', label: '내 스킬', use: '', description: want, body: '본문' });
   }
 });
 
