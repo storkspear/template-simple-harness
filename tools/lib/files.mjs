@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { REPO, readHarness, agentFile, coreWithRoutes, lineCount } from './harness.mjs';
+import { REPO, readHarness, agentFile, coreLineCount, coreWithRoutes, lineCount } from './harness.mjs';
 
 export function places() {
   const claude = path.resolve(process.env.SIMPLE_HARNESS_HOME || os.homedir(), '.claude');
@@ -92,7 +92,7 @@ export function sync({ install = false } = {}) {
   const core = coreWithRoutes(h);
   const notes = [];
   const tooLong = (file, lines, max, when) => { if (lines > max) notes.push(`${file} 가 ${lines}줄입니다. ${when} 실리니 ${max}줄 아래로 줄이면 토큰이 덜 듭니다`); };
-  tooLong('core.md', lineCount(core), h.limits.core, '모든 대화에');
+  tooLong('core.md', coreLineCount(core), h.limits.core, '팀원 표를 빼고 센 값이고, 모든 대화에');
   for (const [id, job] of Object.entries(h.jobs)) tooLong(`jobs/${id}.md`, lineCount(job.body), h.limits.job, '부를 때마다');
   for (const t of h.teams) if (t.rules) tooLong(`teams/${t.id}.md`, t.rules.lines, h.limits.team, '팀원을 부를 때마다');
 
@@ -100,7 +100,8 @@ export function sync({ install = false } = {}) {
   const clash = conflicts(P, files.keys(), new Set(old?.files));
   if (clash.length) throw new Error(`같은 이름이 이미 있어 멈췄습니다. 아무것도 바꾸지 않았습니다.\n${clash.join('\n')}\n팀원이면 harness/teams.json 의 id 를, 스킬이면 있던 폴더의 이름을 바꾼 뒤 다시 하세요`);
   for (const [id, job] of Object.entries(h.jobs)) for (const s of job.skills) {
-    if (!files.has(path.join(P.skills, s, 'SKILL.md')) && !exists(path.join(P.skills, s, 'SKILL.md'))) notes.push(`${id} 의 스킬 ${s} 을(를) 찾지 못했습니다`);
+    // 설치 전에는 files 가 비어 있으므로 레포의 skills/ 를 직접 본다.
+    if (![path.join(REPO, 'skills'), P.skills].some((d) => exists(path.join(d, s, 'SKILL.md')))) notes.push(`${id} 의 스킬 ${s} 을(를) 찾지 못했습니다`);
   }
   if (core !== h.core) fs.writeFileSync(path.join(REPO, 'harness', 'core.md'), core);
   if (!old && !install) return { installed: false, agents: 0, notes };

@@ -13,6 +13,12 @@ const END = '<!-- routes:end -->';
 const read = (file) => fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
 
 export const lineCount = (text) => text.trimEnd().split('\n').length;
+// 팀원 표는 직업마다 한 줄이라 쓰는 사람이 줄일 수 없다. 그래서 core.md 의 상한은 표시 두 줄 사이를 빼고 센다.
+export function coreLineCount(core) {
+  const a = core.indexOf(START);
+  const b = core.indexOf(END);
+  return lineCount(a < 0 || b < a ? core : `${core.slice(0, a)}${START}\n${core.slice(b)}`);
+}
 
 // 「키: 값」 한 줄과 [a, b] 목록만 읽는다. 뒤에 붙은 설명은 「 # 」 처럼 # 다음이 빈칸일 때만 뗀다(#해시태그 를 지우지 않으려고).
 export function parseJob(text) {

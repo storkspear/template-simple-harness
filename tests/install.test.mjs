@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { parseJob, readHarness } from '../tools/lib/harness.mjs';
+import { coreLineCount, parseJob, readHarness } from '../tools/lib/harness.mjs';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -224,7 +224,7 @@ test('core.md 의 표: 자동은 (자동), 권하기는 id 만, 팀이 없어도
   assert.match(core(), /\| developer-1\(한별\) \| qa-1 \(자동\) \|/);
   assert.match(core(), /\| curator-1\(새롬\) \| community-1 \|/);
   assert.equal(outside(core()), before);
-  assert.ok(core().trimEnd().split('\n').length <= 40);
+  assert.ok(coreLineCount(core()) <= 40);
   x.edit('teams.json', () => '{ "teams": [] }');
   pass(x.run('install'));
   assert.match(core(), /아직 팀원이 없습니다/);
@@ -318,10 +318,52 @@ test('줄 수 상한: 공통 40 · 직업 60 · 팀 30줄까지는 조용하고,
   assert.doesNotMatch(quiet.out, /알림: .*줄입니다/);
   team(31);
   job(61);
-  x.edit('core.md', (s) => s + list(20));
+  x.edit('core.md', (s) => s + list(41 - coreLineCount(s)));
   const loud = x.run('build');
   pass(loud);
-  for (const re of [/teams\/marketing\.md 가 31줄/, /jobs\/qa\.md 가 61줄/, /core\.md 가 \d+줄/]) assert.match(loud.out, re);
+  for (const re of [/teams\/marketing\.md 가 31줄/, /jobs\/qa\.md 가 61줄/, /core\.md 가 41줄/]) assert.match(loud.out, re);
+});
+
+test('core.md 상한은 팀원 표를 빼고 셈: 직업 15개에 표 밖 40줄이면 조용하고 41줄이면 알림', (t) => {
+  const x = setup(t);
+  const core = () => fs.readFileSync(path.join(x.repo, 'harness/core.md'), 'utf8');
+  const extra = [1, 2, 3, 4, 5].map((n) => `extra${n}`);
+  for (const id of extra) fs.copyFileSync(path.join(x.repo, 'harness/jobs/qa.md'), path.join(x.repo, `harness/jobs/${id}.md`));
+  x.edit('teams.json', (s) => {
+    const d = JSON.parse(s);
+    d.teams[0].members = [...d.teams[0].members, ...extra.map((job) => ({ id: `${job}-1`, name: job, job }))];
+    return JSON.stringify(d);
+  });
+  const lines = coreLineCount(core());
+  x.edit('core.md', (s) => `${s.trimEnd()}\n${'- 더함\n'.repeat(40 - lines)}`);
+  const quiet = x.run('install');
+  pass(quiet);
+  assert.equal(core().match(/^\| .*-1\(/gm).length, 15);
+  assert.ok(core().trimEnd().split('\n').length > 40);
+  assert.doesNotMatch(quiet.out, /알림/);
+  x.edit('core.md', (s) => `${s}- 한 줄 더\n`);
+  const loud = x.run('build');
+  pass(loud);
+  assert.match(loud.out, /알림: core\.md 가 41줄입니다/);
+});
+
+test('core.md 줄 세기: 표시 두 줄은 세고 그 사이는 빼며, 표시가 없으면 전부 셈', () => {
+  const table = (n) => `가\n<!-- routes:start -->\n${'| 줄 |\n'.repeat(n)}<!-- routes:end -->\n나\n`;
+  for (const n of [0, 1, 15]) assert.equal(coreLineCount(table(n)), 4);
+  assert.equal(coreLineCount('가\n나\n다\n'), 3);
+});
+
+test('설치 전 build: 레포 skills/ 에 있는 스킬은 알리지 않고, 어디에도 없는 것만 알림', (t) => {
+  const x = setup(t);
+  fs.mkdirSync(path.join(x.repo, 'skills/in-repo'));
+  fs.writeFileSync(path.join(x.repo, 'skills/in-repo/SKILL.md'), '---\nname: in-repo\n---\n');
+  x.put('.claude/skills/in-home/SKILL.md', 'mine');
+  x.edit('jobs/qa.md', (s) => s.replace(/^skills:.*$/m, 'skills: [in-repo, in-home, nowhere]'));
+  for (const tool of ['build', 'install', 'build']) {
+    const r = x.run(tool);
+    pass(r);
+    assert.deepEqual(r.out.match(/스킬 \S+ 을\(를\)/g), ['스킬 nowhere 을(를)'], tool);
+  }
 });
 
 test('견본 팀 규칙: 다섯 팀 모두 있고 10줄 안팎, 팀을 뺐다가 다시 넣으면 규칙도 돌아옴', (t) => {

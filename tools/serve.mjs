@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { lineCount, MODELS, REPO, readHarness } from './lib/harness.mjs';
+import { coreLineCount, lineCount, MODELS, REPO, readHarness } from './lib/harness.mjs';
 import { readManifest, sync } from './lib/files.mjs';
 
 const HOST = '127.0.0.1';
@@ -39,7 +39,7 @@ function view() {
   const members = teams.flatMap((c) => c.members ?? []);
   return {
     core,
-    coreLines: lineCount(core),
+    coreLines: coreLineCount(core),
     limits,
     teams: teams.map((c) => ({ id: c.id, name: c.name, rules: c.rules ?? null, members: (c.members ?? []).map(member) })),
     mcpCatalog: Object.entries(servers).map(([name, { label, use, auth, config }]) => ({

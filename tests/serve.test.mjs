@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { coreLineCount } from '../tools/lib/harness.mjs';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -83,7 +84,8 @@ test('API 모양: 정해 둔 키만, 값은 파일 그대로', async (t) => {
   const dev = members.find((m) => m.job === 'developer');
   assert.deepEqual([dev.label, dev.next, dev.auto_next, dev.model, dev.mcp[0].name], ['개발자', 'qa', true, 'inherit', 'context7']);
   assert.match(dev.rules, /^## /);
-  assert.equal(d.coreLines, d.core.trimEnd().split('\n').length);
+  assert.equal(d.coreLines, coreLineCount(d.core)); // 팀원 표를 뺀 줄 수
+  assert.ok(d.coreLines < d.core.trimEnd().split('\n').length);
   // 안 쓰는 MCP 까지 목록에 있고, 쓰는 팀원이 맞는다
   const { servers } = JSON.parse(fs.readFileSync(path.join(x.repo, 'harness/mcp-catalog.json'), 'utf8'));
   assert.deepEqual(d.mcpCatalog, Object.entries(servers).map(([name, s]) => ({ name, label: s.label, use: s.use, auth: s.auth, config: s.config, usedBy: members.filter((m) => m.mcp.some((v) => v.name === name)).map((m) => m.id) })));
