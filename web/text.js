@@ -12,6 +12,7 @@ const PATHS = {
   chip: '<rect x="4" y="4" width="8" height="8" rx="1.5"/><path d="M6.4 1.6V4M9.6 1.6V4M6.4 12v2.4M9.6 12v2.4M1.6 6.4H4M1.6 9.6H4M12 6.4h2.4M12 9.6h2.4"/>',
   arrow: '<path d="M2.5 8h11M9.5 4l4 4-4 4"/>',
   person: '<circle cx="8" cy="5.2" r="2.7"/><path d="M2.8 14c.5-3 2.5-4.5 5.2-4.5s4.7 1.5 5.2 4.5"/>',
+  team: '<circle cx="5.6" cy="5.4" r="2.3"/><path d="M1.6 13c.2-2.6 1.8-4 4-4s3.8 1.4 4 4M10.4 3.3a2.2 2.2 0 0 1 0 4.2M11.8 9.4c1.5.5 2.4 1.8 2.6 3.6"/>',
   search: '<circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4l3.6 3.6"/>',
   copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M3.5 10.5h-1v-8h8v1"/>',
   down: '<path d="M4.5 6.5L8 10l3.5-3.5"/>',

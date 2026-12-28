@@ -21,7 +21,7 @@ const narrow = () => innerWidth <= 900; // app.css 의 @media 와 같은 값
 
 let model = null;
 let view = null; // diagram() 의 결과
-let open = null; // 가지가 펴진 크루원
+let open = null; // 가지가 펴진 팀원
 let selected = '';
 let tab = '';
 let finding = { of: '', query: '', scroll: 0, last: '' }; // 긴 목록에서 찾던 말과 자리. 상세를 보고 돌아와도 그대로다
@@ -72,10 +72,11 @@ function zoomAt(k, x, y) {
 function focusBox() {
   if (selected === CORE) return view.boxes.core;
   if (selected === IDLE) return view.boxes.idle;
+  if (model.teamOf(selected)) return view.boxes[selected];
   if (!open) return view.bounds;
-  // 크루원이 많은 크루는 틀 전체를 넣으면 글자가 작아져, 고른 줄만 비춘다
-  const [, top, , bottom] = view.boxes.crew;
-  return (bottom - top) * 0.7 <= room().h ? view.boxes.crew : view.boxes.row;
+  // 팀원이 많은 팀은 틀 전체를 넣으면 글자가 작아져, 고른 줄만 비춘다
+  const [, top, , bottom] = view.boxes.team;
+  return (bottom - top) * 0.7 <= room().h ? view.boxes.team : view.boxes.row;
 }
 
 // 가지가 펴지고 접힐 때 상자는 제자리에서 미끄러지고 선은 뒤따라 나타난다
@@ -101,16 +102,22 @@ function light() {
   const on = (q) => $$(q, world).forEach((e) => e.classList.add('on'));
   const line = (key) => on(`[data-wire="${key}"]`);
   if (open) {
-    // 이어진 크루원도 흐리게 두고 선만 남긴다. 누구를 골랐는지가 먼저 보여야 한다.
+    // 이어진 팀원도 흐리게 두고 선만 남긴다. 누구를 골랐는지가 먼저 보여야 한다.
     for (const m of [open, ...open.prev]) line(`next:${m.id}`);
     on(`[data-go="${open.id}"], [data-of="${open.id}"]`);
     line(`of:${open.id}`);
-    on(`[data-me], [data-go="${CORE}"], [data-crew="${open.crew.key}"], .head, .item`);
+    on(`[data-me], [data-go="${CORE}"], [data-team="${open.team.key}"], [data-team-rules="${open.team.key}"], .head, .item`);
     line('me');
-    line(`crew:${open.crew.key}`);
+    line(`team:${open.team.key}`);
   } else if (selected === CORE) {
-    on('[data-me], .node, [data-of="core"], .crew:not([data-idle])');
-    on('[data-wire="me"], [data-wire="of:core"], [data-wire^="crew:"]');
+    on('[data-me], .node, [data-of="core"], .chip.team, .frame:not([data-idle])');
+    on('[data-wire="me"], [data-wire="of:core"], [data-wire^="team:"]');
+  } else if (model.teamOf(selected)) {
+    const { key, members } = model.teamOf(selected);
+    on(`[data-me], [data-go="${CORE}"], [data-team="${key}"], [data-team-rules="${key}"]`);
+    for (const { id } of members) { on(`[data-go="${id}"], [data-of="${id}"]`); line(`of:${id}`); }
+    line('me');
+    line(`team:${key}`);
   } else if (selected === IDLE) on(`[data-idle], [data-go^="${IDLE}/"]`);
 }
 
@@ -157,7 +164,7 @@ function draw({ smooth = true, refit = true } = {}) {
   }
   light();
   for (const e of $$('button[data-go]', world)) {
-    const pressed = e.matches('.node') ? e.dataset.go === selected
+    const pressed = e.matches('.node, .chip.team') ? e.dataset.go === selected
       : e.matches('.head') ? e.dataset.kind === kindOf(tab)
         : e.matches('[data-more]') ? hiddenBehind(e)
           : e.dataset.go === address();
@@ -172,7 +179,7 @@ function select(go) {
   const same = id === selected;
   selected = id;
   tab = i < 0 ? 'rules' : go.slice(i + 1);
-  draw({ refit: !same }); // 같은 크루원 안에서 다른 것을 볼 때는 배선도를 움직이지 않는다
+  draw({ refit: !same }); // 같은 팀원 안에서 다른 것을 볼 때는 배선도를 움직이지 않는다
 }
 function close() { selected = ''; tab = ''; draw(); }
 const focus = (where, attr, value) => $(`[data-${attr}="${CSS.escape(value)}"]`, where)?.focus({ preventScroll: true });
@@ -188,12 +195,13 @@ const OFFLINE = '화면을 켠 프로그램이 꺼져 있습니다.';
 const reason = (e) => (e instanceof TypeError ? OFFLINE : e.message);
 function stats() {
   const used = model.catalog.length - model.idle.length;
-  $('#stats').innerHTML = [['크루', model.crews.length], ['크루원', model.all.length], ['MCP', `${used} / ${model.catalog.length}`], ['스킬', model.skillCount]].map(([k, v]) => `<span>${T(k)}<b>${T(v)}</b></span>`).join('');
+  $('#stats').innerHTML = [['팀', model.teams.length], ['팀원', model.all.length], ['MCP', `${used} / ${model.catalog.length}`], ['스킬', model.skillCount]].map(([k, v]) => `<span>${T(k)}<b>${T(v)}</b></span>`).join('');
 }
+const exists = (id) => Boolean(model.byId(id) || model.teamOf(id) || id === CORE || (id === IDLE && model.idle.length));
 // 서버가 새로 준 구성으로 바꾼다. 보던 자리는 그대로 둔다.
 function take(data) {
   model = build(data);
-  if (selected && ![CORE, IDLE].includes(selected) && !model.byId(selected)) { selected = ''; tab = ''; }
+  if (selected && !exists(selected)) { selected = ''; tab = ''; }
   world.innerHTML = '';
   stats();
   draw({ smooth: false, refit: false });
@@ -252,7 +260,7 @@ const chipOf = (id) => $(`[data-model="${id}"]`, world);
 function openMenu(id, error = '') {
   const m = model.byId(id);
   const same = model.all.filter((n) => n.job === m.job).length;
-  menu.innerHTML = `<p><b>${esc(m.label)}</b>${same > 1 ? `이 직업의 크루원 ${same}명에게 같이 적용` : ''}</p>${Object.entries(MODEL).map(([value, label]) => `<button role="menuitemradio" aria-checked="${value === m.model}" data-value="${value}">${T(label)}${value === m.model ? icon('check') : ''}</button>`).join('')}${error ? `<p class="bad" role="alert">바꾸지 못했습니다. ${esc(error)}</p>` : ''}`;
+  menu.innerHTML = `<p><b>${esc(m.label)}</b>${same > 1 ? `이 직업의 팀원 ${same}명에게 같이 적용` : ''}</p>${Object.entries(MODEL).map(([value, label]) => `<button role="menuitemradio" aria-checked="${value === m.model}" data-value="${value}">${T(label)}${value === m.model ? icon('check') : ''}</button>`).join('')}${error ? `<p class="bad" role="alert">바꾸지 못했습니다. ${esc(error)}</p>` : ''}`;
   menu.dataset.of = id;
   menu.setAttribute('aria-label', `${m.label}의 모델`);
   menu.hidden = false;
@@ -359,7 +367,7 @@ addEventListener('click', (e) => {
     else { zoomAt(how === 'plus' ? 1.2 : 1 / 1.2, w / 2, canvas.clientHeight / 2); move(true); }
   } else if (go) {
     const where = picked || world.contains(go) ? world : detail;
-    if (go.matches('.node') && go.dataset.go === selected) close();
+    if (go.matches('.node, .chip.team') && go.dataset.go === selected) close();
     else select(go.dataset.go);
     focus(where, 'go', go.dataset.go);
   } else if (hit('[data-tab]')) {
@@ -436,7 +444,7 @@ try {
   let start = '';
   try { start = decodeURIComponent(location.hash.slice(1)); } catch { /* 잘못 적은 주소 */ }
   const id = start.split('/')[0];
-  if (model.byId(id) || id === CORE || (id === IDLE && model.idle.length)) { selected = id; tab = start.slice(id.length + 1) || 'rules'; }
+  if (exists(id)) { selected = id; tab = start.slice(id.length + 1) || 'rules'; }
   draw({ smooth: false });
   addEventListener('resize', () => draw({ smooth: false }));
 } catch (e) {

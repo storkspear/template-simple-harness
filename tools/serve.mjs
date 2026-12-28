@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { MODELS, REPO, readHarness } from './lib/harness.mjs';
+import { lineCount, MODELS, REPO, readHarness } from './lib/harness.mjs';
 import { readManifest, sync } from './lib/files.mjs';
 
 const HOST = '127.0.0.1';
@@ -12,7 +12,7 @@ const WEB = path.join(REPO, 'web');
 const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml' };
 
 const SKILLS = path.join(REPO, 'skills');
-const HARNESS_SKILLS = ['crew-builder', 'harness-view'];
+const HARNESS_SKILLS = ['team-builder', 'harness-view'];
 // 밖의 글꼴 · 스크립트를 부르지 않는다. 배선도의 자리는 style 속성으로 정하므로 그것만 연다.
 const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:";
 
@@ -28,26 +28,25 @@ function skill(name) {
   return { name, description, body: text.slice(head.length).replaceAll('{{HARNESS_REPO}}', REPO.replaceAll('\\', '/')).trim() };
 }
 
-const lines = (text) => text.trimEnd().split('\n').length;
-
 // 켜 둔 채로 하네스를 고쳐도 새로 고침이면 보이도록 요청마다 읽는다.
 function view() {
-  const { core, crews, jobs, servers } = readHarness();
+  const { core, teams, jobs, servers, limits } = readHarness();
   const member = ({ id, name, job }) => {
     const j = jobs[job];
     const mcp = j.mcp.map((n) => ({ name: n, label: servers[n].label, use: servers[n].use }));
-    return { id, name, job, label: j.label, when: j.when, next: j.next || '없음', auto_next: j.auto_next, model: j.model, mcp, skills: j.skills.map(skill), rules: j.body, rulesLines: lines(j.body) };
+    return { id, name, job, label: j.label, when: j.when, next: j.next || '없음', auto_next: j.auto_next, model: j.model, mcp, skills: j.skills.map(skill), rules: j.body, rulesLines: lineCount(j.body) };
   };
-  const members = crews.flatMap((c) => c.members ?? []);
+  const members = teams.flatMap((c) => c.members ?? []);
   return {
     core,
-    coreLines: lines(core),
-    crews: crews.map((c) => ({ id: c.id, name: c.name, members: (c.members ?? []).map(member) })),
+    coreLines: lineCount(core),
+    limits,
+    teams: teams.map((c) => ({ id: c.id, name: c.name, rules: c.rules ?? null, members: (c.members ?? []).map(member) })),
     mcpCatalog: Object.entries(servers).map(([name, { label, use, auth, config }]) => ({
       name, label, use, auth, config, usedBy: members.filter((m) => jobs[m.job].mcp.includes(name)).map((m) => m.id),
     })),
     harnessSkills: HARNESS_SKILLS.map(skill).filter((s) => s.body !== null),
-    installed: readManifest()?.repo === REPO, // 다른 폴더의 하네스가 설치된 것은 이 크루를 부를 수 있다는 뜻이 아니다
+    installed: readManifest()?.repo === REPO, // 다른 폴더의 하네스가 설치된 것은 이 팀을 부를 수 있다는 뜻이 아니다
   };
 }
 

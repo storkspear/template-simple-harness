@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { build, overLimit, ruleCount } from '../web/model.js';
 
 const member = (id, job, rulesLines, rules = '') => ({ id, name: id, job, label: `직업 ${job}`, next: '없음', mcp: [], skills: [], rules, rulesLines });
-const data = (coreLines, ...members) => ({ core: '# 공통\n- 하나\n', coreLines, crews: [{ id: 'a', name: '가', members }], mcpCatalog: [], harnessSkills: [], installed: true });
+const data = (coreLines, ...members) => ({ core: '# 공통\n- 하나\n', coreLines, limits: { core: 40, job: 60, team: 30 }, teams: [{ id: 'a', name: '가', rules: null, members }], mcpCatalog: [], harnessSkills: [], installed: true });
 
 test('상한을 넘는 규칙서: 60줄 · 40줄까지는 괜찮고, 같은 직업은 한 번만', () => {
   assert.deepEqual(overLimit(build(data(40, member('a-1', 'a', 60)))), []);
@@ -17,4 +17,14 @@ test('상한을 넘는 규칙서: 60줄 · 40줄까지는 괜찮고, 같은 직�
 test('규칙 수: 절마다의 항목을 더하고, 이어지는 줄과 코드는 세지 않음', () => {
   const [m] = build(data(1, member('a-1', 'a', 1, '## 순서\n1. 하나\n2. 둘\n   - 둘에 딸린 것\n\n## 금지\n- 셋\n  이어지는 줄\n\n글만 있는 문단'))).all;
   assert.equal(ruleCount(m.sections), 3);
+});
+
+test('팀 규칙: 규칙이 있는 팀만 고를 수 있고, 30줄을 넘으면 점검에 걸림', () => {
+  const d = data(1, member('a-1', 'a', 1));
+  const rules = (lines) => ({ lines, sections: [], body: '## 말투\n- 짧게\n- 쉽게' });
+  d.teams.push({ id: 'b', name: '나', rules: rules(30), members: [] }, { id: 'c', name: '다', rules: rules(31), members: [] });
+  const model = build(d);
+  assert.equal(model.teamOf('@team-a'), null);
+  assert.equal(ruleCount(model.teamOf('@team-b').sections), 2);
+  assert.deepEqual(overLimit(model), [{ go: '@team-c', label: '다 팀 규칙', file: 'harness/teams/c.md', lines: 31, max: 30 }]);
 });

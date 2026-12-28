@@ -67,12 +67,13 @@ test('API 모양: 정해 둔 키만, 값은 파일 그대로', async (t) => {
   assert.match(r.headers['content-type'], /^application\/json/);
   assert.equal(r.headers['cache-control'], 'no-store');
   const d = JSON.parse(r.body);
-  assert.deepEqual(Object.keys(d), ['core', 'coreLines', 'crews', 'mcpCatalog', 'harnessSkills', 'installed']);
+  assert.deepEqual(Object.keys(d), ['core', 'coreLines', 'limits', 'teams', 'mcpCatalog', 'harnessSkills', 'installed']);
   assert.equal(d.core, fs.readFileSync(path.join(x.repo, 'harness/core.md'), 'utf8'));
   assert.equal(d.installed, false);
-  const crews = JSON.parse(fs.readFileSync(path.join(x.repo, 'harness/crews.json'), 'utf8')).crews;
-  assert.deepEqual(d.crews.map((c) => [c.id, c.name, c.members.map((m) => [m.id, m.name, m.job])]), crews.map((c) => [c.id, c.name, c.members.map((m) => [m.id, m.name, m.job])]));
-  const members = d.crews.flatMap((c) => c.members);
+  assert.deepEqual(d.limits, { core: 40, job: 60, team: 30 });
+  const teams = JSON.parse(fs.readFileSync(path.join(x.repo, 'harness/teams.json'), 'utf8')).teams;
+  assert.deepEqual(d.teams.map((c) => [c.id, c.name, c.members.map((m) => [m.id, m.name, m.job])]), teams.map((c) => [c.id, c.name, c.members.map((m) => [m.id, m.name, m.job])]));
+  const members = d.teams.flatMap((c) => c.members);
   for (const m of members) {
     assert.deepEqual(Object.keys(m), ['id', 'name', 'job', 'label', 'when', 'next', 'auto_next', 'model', 'mcp', 'skills', 'rules', 'rulesLines']);
     assert.equal(typeof m.auto_next, 'boolean');
@@ -83,20 +84,20 @@ test('API 모양: 정해 둔 키만, 값은 파일 그대로', async (t) => {
   assert.deepEqual([dev.label, dev.next, dev.auto_next, dev.model, dev.mcp[0].name], ['개발자', 'qa', true, 'inherit', 'context7']);
   assert.match(dev.rules, /^## /);
   assert.equal(d.coreLines, d.core.trimEnd().split('\n').length);
-  // 안 쓰는 MCP 까지 목록에 있고, 쓰는 크루원이 맞는다
+  // 안 쓰는 MCP 까지 목록에 있고, 쓰는 팀원이 맞는다
   const { servers } = JSON.parse(fs.readFileSync(path.join(x.repo, 'harness/mcp-catalog.json'), 'utf8'));
   assert.deepEqual(d.mcpCatalog, Object.entries(servers).map(([name, s]) => ({ name, label: s.label, use: s.use, auth: s.auth, config: s.config, usedBy: members.filter((m) => m.mcp.some((v) => v.name === name)).map((m) => m.id) })));
   assert.deepEqual(d.mcpCatalog.find((s) => s.name === 'context7').usedBy, ['developer-1']);
   assert.deepEqual(d.mcpCatalog.find((s) => s.name === 'notion').usedBy, []);
 });
 
-test('요청마다 새로 읽음: 크루를 비우거나 설치하면 다음 요청에 보임', async (t) => {
+test('요청마다 새로 읽음: 팀을 비우거나 설치하면 다음 요청에 보임', async (t) => {
   const x = await setup(t);
-  assert.ok((await x.api()).crews.length > 0);
-  x.edit('crews.json', () => '{ "crews": [] }');
-  assert.deepEqual((await x.api()).crews, []);
-  x.edit('crews.json', () => '{ "crews": [ { "id": "empty", "name": "빈 크루" } ] }');
-  assert.deepEqual((await x.api()).crews, [{ id: 'empty', name: '빈 크루', members: [] }]);
+  assert.ok((await x.api()).teams.length > 0);
+  x.edit('teams.json', () => '{ "teams": [] }');
+  assert.deepEqual((await x.api()).teams, []);
+  x.edit('teams.json', () => '{ "teams": [ { "id": "empty", "name": "빈 팀" } ] }');
+  assert.deepEqual((await x.api()).teams, [{ id: 'empty', name: '빈 팀', rules: null, members: [] }]);
   x.install();
   assert.equal((await x.api()).installed, true);
 });
@@ -104,7 +105,7 @@ test('요청마다 새로 읽음: 크루를 비우거나 설치하면 다음 요
 test('스킬 본문: 레포의 것은 앞 설정을 뗀 본문, 레포에 없으면 null, skills/ 밖은 읽지 않음', async (t) => {
   const x = await setup(t);
   const { harnessSkills } = await x.api();
-  assert.deepEqual(harnessSkills.map((s) => s.name), ['crew-builder', 'harness-view']);
+  assert.deepEqual(harnessSkills.map((s) => s.name), ['team-builder', 'harness-view']);
   for (const s of harnessSkills) {
     assert.match(s.body, /^하네스 폴더: /);
     assert.ok(s.description.length > 10);
@@ -115,24 +116,24 @@ test('스킬 본문: 레포의 것은 앞 설정을 뗀 본문, 레포에 없으
   fs.writeFileSync(path.join(x.repo, 'skills', 'mine', 'SKILL.md'), '\uFEFF---\r\nname: mine\r\nallowed-tools: Read\r\n---\r\n## 작업 순서\r\n1. 하나\r\n');
   fs.writeFileSync(path.join(x.repo, 'web-private', 'SKILL.md'), 'SECRET');
   x.edit('jobs/qa.md', (s) => s.replace(/^skills: .*$/m, 'skills: [mine, elsewhere, plugin:thing, ../web-private]'));
-  const qa = (await x.api()).crews.flatMap((c) => c.members).find((m) => m.job === 'qa');
+  const qa = (await x.api()).teams.flatMap((c) => c.members).find((m) => m.job === 'qa');
   assert.deepEqual(qa.skills, [{ name: 'mine', description: '', body: '## 작업 순서\n1. 하나' }, ...['elsewhere', 'plugin:thing', '../web-private'].map((name) => ({ name, description: '', body: null }))]);
   // 설명은 한 줄이거나, 따옴표로 감쌌거나, 여러 줄(> · |)이다
   for (const [text, want] of [['description: 표를 정리한다: 빠르게', '표를 정리한다: 빠르게'], ['description: "따옴표 안"', '따옴표 안'], ['description: >\n  첫 줄\n  둘째 줄\nlicense: MIT', '첫 줄 둘째 줄'], ['description: |-\n  첫 줄\n\n  둘째 줄', '첫 줄 둘째 줄']]) {
     fs.writeFileSync(path.join(x.repo, 'skills', 'mine', 'SKILL.md'), `---\nname: mine\n${text}\n---\n본문\n`);
-    const [mine] = (await x.api()).crews.flatMap((c) => c.members).find((m) => m.job === 'qa').skills;
+    const [mine] = (await x.api()).teams.flatMap((c) => c.members).find((m) => m.job === 'qa').skills;
     assert.deepEqual(mine, { name: 'mine', description: want, body: '본문' });
   }
 });
 
 test('읽기 실패: 500 과 까닭을 내고, 고치면 다시 켜지 않아도 됨', async (t) => {
   const x = await setup(t);
-  const good = fs.readFileSync(path.join(x.repo, 'harness/crews.json'), 'utf8');
-  x.edit('crews.json', () => '{ "crews": [');
+  const good = fs.readFileSync(path.join(x.repo, 'harness/teams.json'), 'utf8');
+  x.edit('teams.json', () => '{ "teams": [');
   const r = await x.call('/api/harness');
   assert.equal(r.status, 500);
-  assert.match(JSON.parse(r.body).error, /crews\.json/);
-  x.edit('crews.json', () => good);
+  assert.match(JSON.parse(r.body).error, /teams\.json/);
+  x.edit('teams.json', () => good);
   assert.equal((await x.call('/api/harness')).status, 200);
 });
 
@@ -170,7 +171,7 @@ test('화면 파일은 web/ 안에서만', async (t) => {
   for (const url of ['/../harness/core.md', '/%2e%2e/harness/core.md', '/..%2fharness%2fcore.md', '/..%5charness%5ccore.md', '/../web-private/x.txt', '/..%2fweb-private/x.txt', '//etc/hosts', '/index.html%00', '/없음.js'.replace('없음', '%EC%97%86'), '/none.js', '/%zz']) {
     const r = await x.call(url);
     assert.equal(r.status, 404, url);
-    assert.doesNotMatch(r.body, /SECRET|크루/, url);
+    assert.doesNotMatch(r.body, /SECRET|팀/, url);
   }
 });
 
@@ -196,7 +197,7 @@ test('모델 바꾸기: 그 직업 파일의 model 값만 바뀌고 나머지는
   for (const model of ['opus', 'haiku', 'sonnet', 'inherit', 'opus']) {
     const r = await post(x, { job: 'qa', model });
     assert.equal(r.status, 200, r.body);
-    assert.equal(JSON.parse(r.body).crews.flatMap((c) => c.members).find((m) => m.job === 'qa').model, model);
+    assert.equal(JSON.parse(r.body).teams.flatMap((c) => c.members).find((m) => m.job === 'qa').model, model);
     assert.deepEqual(fs.readFileSync(file), Buffer.concat([Buffer.from(text(model)), Buffer.from([0x0A, 0xFF, 0xFE])]));
   }
   const after = snap(x.root);
@@ -206,7 +207,7 @@ test('모델 바꾸기: 그 직업 파일의 model 값만 바뀌고 나머지는
 
 test('모델 바꾸기: 설치되어 있으면 그 직업의 에이전트 파일에 반영', async (t) => {
   const x = await setup(t);
-  x.edit('crews.json', (s) => JSON.stringify({ crews: [...JSON.parse(s).crews, { id: 'more', name: '둘째', members: [{ id: 'qa-2', name: '둘', job: 'qa' }] }] }));
+  x.edit('teams.json', (s) => JSON.stringify({ teams: [...JSON.parse(s).teams, { id: 'more', name: '둘째', members: [{ id: 'qa-2', name: '둘', job: 'qa' }] }] }));
   x.install();
   const before = agent(x, 'qa-1');
   const others = () => { const all = snap(x.home); for (const k of Object.keys(all)) if (/qa-\d\.md$/.test(k)) delete all[k]; return all; };
@@ -254,12 +255,26 @@ test('모델 바꾸기: 허용하지 않은 값 · 없는 직업 · 다른 곳�
 test('모델 바꾸기: 에이전트 파일에 반영하지 못하면 규칙서도 되돌리고 까닭을 냄', async (t) => {
   const x = await setup(t);
   x.install();
-  // 설치한 뒤 더한 크루원의 id 가 사용자의 에이전트와 겹치는 경우
-  x.edit('crews.json', (s) => s.replace('"qa-1"', '"mine"'));
+  // 설치한 뒤 더한 팀원의 id 가 사용자의 에이전트와 겹치는 경우
+  x.edit('teams.json', (s) => s.replace('"qa-1"', '"mine"'));
   fs.writeFileSync(path.join(x.home, '.claude/agents/mine.md'), '내 것');
   const before = snap(x.root);
   const r = await post(x, { job: 'qa', model: 'haiku' });
   assert.equal(r.status, 500);
   assert.match(JSON.parse(r.body).error, /mine\.md/);
   assert.deepEqual(snap(x.root), before);
+});
+
+test('팀 규칙: 있는 팀은 본문과 줄 수, 없는 팀은 null, 요청마다 새로 읽음', async (t) => {
+  const x = await setup(t);
+  const dir = path.join(x.repo, 'harness', 'teams');
+  fs.rmSync(dir, { recursive: true, force: true });
+  const [first, second] = (await x.api()).teams;
+  assert.deepEqual([first.rules, second.rules], [null, null]);
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, `${second.id}.md`), '## 말투\n- 짧게\n- 쉽게\n\n## 양식\n1. 제목\n');
+  const after = (await x.api()).teams;
+  assert.equal(after[0].rules, null);
+  assert.equal(after[1].rules.lines, 6);
+  assert.match(after[1].rules.body, /^## 말투\n- 짧게\n- 쉽게\n\n## 양식\n1\. 제목$/);
 });
