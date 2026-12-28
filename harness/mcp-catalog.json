@@ -1,0 +1,28 @@
+{
+  "servers": {
+    "playwright": {
+      "label": "브라우저 조작",
+      "use": "웹 화면을 열어 눌러 보고 캡처하기. 만든 도구를 점검할 때",
+      "auth": "none",
+      "config": { "type": "stdio", "command": "npx", "args": ["-y", "@playwright/mcp@latest"] }
+    },
+    "context7": {
+      "label": "개발 문서 찾기",
+      "use": "라이브러리의 최신 사용법 찾기. 도구를 만들 때",
+      "auth": "none",
+      "config": { "type": "stdio", "command": "npx", "args": ["-y", "@upstash/context7-mcp"] }
+    },
+    "notion": {
+      "label": "노션",
+      "use": "노션 문서를 찾고 읽고 쓰기. 자료와 기록을 노션에 둘 때",
+      "auth": "login",
+      "config": { "type": "http", "url": "https://mcp.notion.com/mcp" }
+    },
+    "canva": {
+      "label": "캔바",
+      "use": "캔바 디자인을 찾고 만들고 내보내기. 카드뉴스와 홍보 이미지에",
+      "auth": "login",
+      "config": { "type": "http", "url": "https://mcp.canva.com/mcp" }
+    }
+  }
+}
