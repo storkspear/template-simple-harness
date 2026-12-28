@@ -5,7 +5,8 @@ next: 없음
 auto_next: false
 model: sonnet
 mcp: []
-skills: []
+skills: [draft-response]
+preload: []
 ---
 ## 담당 업무
 - 고객 문의에 보낼 답장 초안을 쓰고, 되풀이되는 문의를 자주 묻는 질문으로 정리합니다.

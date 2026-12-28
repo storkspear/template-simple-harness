@@ -3,7 +3,7 @@
 Claude Code 에 나만의 팀을 만드는 템플릿입니다. 마케팅, 커뮤니티, 채널 관리, 운영, 개발 팀이 견본으로 들어 있고, 말로 고칩니다.
 
 ## 시작 방법
-1. [Claude Code](https://code.claude.com/docs/en/setup) 와 [Node](https://nodejs.org) 18 이상을 설치합니다.
+1. [Claude Code](https://code.claude.com/docs/en/setup) 와 [Node](https://nodejs.org) 20 이상을 설치합니다. UI/UX 디자이너의 디자인 검색까지 쓰려면 [Python](https://www.python.org) 3, 광고 영상을 파일로 뽑으려면 Node 22.19 이상과 [FFmpeg](https://ffmpeg.org) 도 설치합니다(없어도 나머지는 됩니다).
 2. 이 레포를 계속 둘 폴더에 받습니다.
 3. 그 폴더에서 Claude Code 를 켜고 말합니다.
 
@@ -17,7 +17,9 @@ Claude Code 에 나만의 팀을 만드는 템플릿입니다. 마케팅, 커뮤
 | 견본 팀 넣기 | 「견본에서 마케팅만 넣어 줘」 |
 | 직업 규칙 고치기 | 「SNS 작가는 이모지를 쓰지 않게 해 줘」 |
 | 팀 규칙 고치기 | 「마케팅 팀은 모두 존댓말로 쓰게 해 줘」 |
+| 기획부터 시작하기 | 「예약 관리 도구를 만들고 싶어. 기획부터 해 줘」 |
 | 도구 붙이기 | 「SNS 작가에게 캔바 붙여 줘」 |
+| 스킬 붙이기 | 「디자이너에 ux-copy 붙여 줘」 |
 | 구성 보기 | 「하네스 화면 보여 줘」 |
 | 지우기 | 「하네스 지워 줘」 |
 
@@ -34,11 +36,27 @@ Claude Code 에 나만의 팀을 만드는 템플릿입니다. 마케팅, 커뮤
 | `harness/jobs/` | 직업마다 규칙서 하나(어느 팀에 있든 같음) |
 | `harness/teams/` | 팀마다 팀 규칙 하나(그 팀만의 방식. 없어도 됨) |
 | `harness/mcp-catalog.json` | 붙일 수 있는 도구 |
-| `skills/` | 팀 만들기, 화면 보기 |
+| `harness/skills-catalog.json` | 붙일 수 있는 스킬(들어 있는 것과 받아서 붙일 것) |
+| `skills/` | 팀 만들기, 화면 보기, 직업이 쓰는 스킬 |
 
 규칙은 공통, 직업, 팀 순서로 붙습니다. 만드는 방식은 팀 규칙이 우선하고, 금지와 안전 규칙은 팀 규칙으로 풀 수 없습니다. 짧을수록 토큰이 덜 듭니다: 공통 40줄(팀원 표는 빼고 셉니다), 직업 60줄, 팀 30줄까지.
+
+직업의 스킬은 두 가지로 붙습니다. `skills` 는 필요할 때만 읽고, `preload` 는 그 팀원을 부를 때마다 본문을 모두 싣습니다. 그래서 `preload` 에는 150줄 이하의 짧은 스킬만 둡니다. 설치되는 것은 지금 팀이 쓰는 스킬뿐입니다.
 
 직접 고쳤으면 `node tools/build.mjs` 를 실행합니다. 설치한 폴더에서만 되고, 폴더를 옮겼거나 다른 폴더의 것으로 바꾸려면 그 폴더에서 `node tools/install.mjs --move` 를 실행합니다. 화면에서 고른 모델과 팀원의 실제 모델이 다르게 보이면 `node tools/build.mjs` 를 한 번 실행합니다. 비밀번호와 키는 어느 파일에도 적지 않습니다.
 
 ## 설치 시 변경 사항
 내 홈 폴더의 `.claude` 에 팀원(`agents/`)과 스킬(`skills/`) 파일이 생기고, `CLAUDE.md` 에 한 줄이 더해집니다. 만든 파일은 `.claude/simple-harness/manifest.json` 에 적혀 있고, 지울 때는 그것만 지웁니다. `.claude/simple-harness/` 안의 파일은 지울 때 쓰므로 손으로 옮기거나 지우지 않습니다. 같은 이름의 파일이 이미 있으면 덮어쓰지 않고 멈추고, 도중에 실패하면 이전 상태로 돌아갑니다.
+
+## 가져온 스킬
+`skills/` 의 아래 스킬은 다른 사람이 만든 것입니다. 폴더마다 라이선스 전문(`LICENSE`)과 출처, 고친 곳(`NOTICE`)이 있습니다.
+
+| 스킬 | 쓰는 직업 | 만든 곳 | 라이선스 |
+|---|---|---|---|
+| ui-ux-pro-max | UI/UX 디자이너 | [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | MIT |
+| frontend-design | UI/UX 디자이너 | [anthropics/skills](https://github.com/anthropics/skills) | Apache-2.0 |
+| hyperframes | 광고 영상 제작자 | [heygen-com/hyperframes](https://github.com/heygen-com/hyperframes) | Apache-2.0 |
+| create-prd | 기획자 | [phuryn/pm-skills](https://github.com/phuryn/pm-skills) | MIT |
+| systematic-debugging | 개발자 | [obra/superpowers](https://github.com/obra/superpowers) | MIT |
+| humanizer | SNS 작가 | [DaleSeo/korean-skills](https://github.com/DaleSeo/korean-skills) | MIT |
+| analyze, draft-response, process-doc | 성과 분석가, CS 담당, 운영 · 영업 | [anthropics/knowledge-work-plugins](https://github.com/anthropics/knowledge-work-plugins) | Apache-2.0 |

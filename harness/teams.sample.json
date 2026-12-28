@@ -17,6 +17,8 @@
       { "id": "ops-sales-1", "name": "나래", "job": "ops-sales" }
     ] },
     { "id": "development", "name": "개발", "members": [
+      { "id": "planner-1", "name": "은별", "job": "planner" },
+      { "id": "designer-1", "name": "노을", "job": "designer" },
       { "id": "developer-1", "name": "한별", "job": "developer" },
       { "id": "qa-1", "name": "아름", "job": "qa" }
     ] }

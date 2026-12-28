@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { STATE, fixture, pass, second, setup, snap, stopped, stops } from './setup.mjs';
+import { noSkills, STATE, fixture, pass, second, setup, snap, stopped, stops } from './setup.mjs';
 
 for (const [no, rel] of [[1, 'CLAUDE.md.backup'], [2, 'note.txt'], [2, 'manifest.json.simple-harness-tmp']]) {
   test(`상황 ${no}: 설치 전부터 있던 simple-harness/${rel} 는 설치가 멈추고, 삭제해도 남음`, (t) => {
@@ -167,6 +167,7 @@ test('상황 5: install --move 는 A 의 것을 기록대로 지우고 B 로 설
 test('이름 바꾸기 · 지우기가 어느 자리에서 실패해도 --move 와 첫 설치 전으로 돌아감', (t) => {
   for (const from of ['none', 'A']) {
     const x = setup(t);
+    noSkills(x);
     x.put('.claude/CLAUDE.md', '# 내 규칙\n');
     if (from === 'A') pass(x.run('install'));
     const b = second(x);

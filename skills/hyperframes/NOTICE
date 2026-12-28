@@ -1,0 +1,13 @@
+hyperframes
+
+출처: https://github.com/heygen-com/hyperframes/tree/15f14933108dae49dc7bb3985a9189cd938aee26/skills/hyperframes
+commit: 15f14933108dae49dc7bb3985a9189cd938aee26
+라이선스: Apache-2.0 (전문은 LICENSE)
+
+template-simple-harness 에 넣으면서 고친 곳:
+- scripts 의 테스트 파일(*.test.mjs)을 넣지 않음
+- SKILL.md: 사용 기록을 HyperFrames 에 보내는 단락(Usage note)을 지움. 하위 에이전트는 보내도 되는지 물을 수 없음
+- SKILL.md: 함께 들어 있지 않은 스킬만 가리키는 줄(reverse-any-video, style-sampling, slideshow, remotion-to-hyperframes)을 지우고, 남은 이름은 없다고 알리는 한 단락을 더함
+- SKILL.md: 고쳤다는 표시 한 줄을 더함
+
+assets/frame-presets/code-editorial/fonts/ 의 글꼴(EB Garamond, Inter, JetBrains Mono)은 SIL Open Font License 1.1 이고, 전문은 같은 폴더의 OFL-*.txt 에 있습니다.

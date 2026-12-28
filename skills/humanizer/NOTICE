@@ -1,0 +1,8 @@
+humanizer
+
+출처: https://github.com/DaleSeo/korean-skills/tree/ae12ba27982ebeff03b46dc738365aaa34260d9a/skills/humanizer
+commit: ae12ba27982ebeff03b46dc738365aaa34260d9a
+라이선스: MIT (전문은 LICENSE)
+
+template-simple-harness 에 넣으면서 고친 곳:
+- references/structure-patterns.md: 폴더 밖의 style-guide 를 가리키는 줄을 지움

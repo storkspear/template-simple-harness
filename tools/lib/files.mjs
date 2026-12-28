@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { REPO, readHarness, agentFile, coreLineCount, coreWithRoutes, jobOfAgent, lineCount, withAgentModel, withModel } from './harness.mjs';
+import { HARNESS_SKILLS, REPO, readHarness, readSkill, agentFile, coreLineCount, coreWithRoutes, jobOfAgent, lineCount, usedSkills, withAgentModel, withModel } from './harness.mjs';
 
 // 임시 이름에는 난수를 넣는다. 정해진 이름이면 같은 이름의 사용자 파일을 덮을 수 있다.
 const TMP = `.${randomBytes(6).toString('hex')}.simple-harness-tmp`;
@@ -80,7 +80,9 @@ function mine(P, { install = false, move = false } = {}) {
 function wanted(P, h) {
   const out = new Map(h.teams.flatMap((team) => (team.members ?? []).map((m) => [path.join(P.agents, `${m.id}.md`), { data: agentFile(m, team, h) }])));
   const src = path.join(REPO, 'skills');
-  for (const file of exists(src) ? walk(src) : []) {
+  const names = new Set([...HARNESS_SKILLS, ...usedSkills(h)]);
+  const dirs = exists(src) ? fs.readdirSync(src, { withFileTypes: true }).filter((e) => e.isDirectory() && names.has(e.name)) : [];
+  for (const file of dirs.flatMap((e) => walk(path.join(src, e.name)))) {
     let data = fs.readFileSync(file);
     if (file.endsWith('.md')) data = data.toString('utf8').replaceAll('{{HARNESS_REPO}}', REPO.replaceAll('\\', '/'));
     out.set(path.join(P.skills, path.relative(src, file)), { data, mode: fs.statSync(file).mode });
@@ -156,9 +158,12 @@ function plan(h, P, old, { install = false } = {}) {
   tooLong('core.md', coreLineCount(core), h.limits.core, '팀원 표를 빼고 센 값이고, 모든 대화에');
   for (const [id, job] of Object.entries(h.jobs)) tooLong(`jobs/${id}.md`, lineCount(job.body), h.limits.job, '부를 때마다');
   for (const t of h.teams) if (t.rules) tooLong(`teams/${t.id}.md`, t.rules.lines, h.limits.team, '팀원을 부를 때마다');
-  for (const [id, job] of Object.entries(h.jobs)) for (const s of job.skills) {
+  for (const [id, job] of Object.entries(h.jobs)) for (const s of new Set([...job.preload, ...job.skills])) {
     // 설치 전에는 .claude 에 없으므로 레포의 skills/ 를 먼저 본다.
-    if (![path.join(REPO, 'skills'), P.skills].some((d) => exists(path.join(d, s, 'SKILL.md')))) notes.push(`${id} 의 스킬 ${s} 을(를) 찾지 못했습니다`);
+    const skill = readSkill(h.skillsDir, s) ?? readSkill(P.skills, s);
+    const lines = skill && lineCount(skill.body);
+    if (!skill) notes.push(`${id} 의 스킬 ${s} 을(를) 찾지 못했습니다`);
+    else if (job.preload.includes(s) && lines > h.limits.preload) notes.push(`jobs/${id}.md 의 preload 에 적은 스킬 ${s} 의 본문이 ${lines}줄입니다(상한 ${h.limits.preload}줄). 부를 때마다 실리니 skills 로 옮기면 토큰이 덜 듭니다`);
   }
 
   const writes = new Map(core === h.core ? [] : [[path.join(REPO, 'harness', 'core.md'), { data: core }]]);

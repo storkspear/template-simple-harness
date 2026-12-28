@@ -1,6 +1,6 @@
 // 설치. 여러 번 불러도 결과가 같다. 다른 폴더에서 설치한 것을 이 폴더로 옮기려면 --move
-if (Number(process.versions.node.split('.')[0]) < 18) {
-  console.error(`멈춤: Node 18 이상이 필요합니다(지금 ${process.versions.node}). https://nodejs.org 에서 LTS 를 받으세요`);
+if (Number(process.versions.node.split('.')[0]) < 20) {
+  console.error(`멈춤: Node 20 이상이 필요합니다(지금 ${process.versions.node}). https://nodejs.org 에서 LTS 를 받으세요`);
   process.exit(1);
 }
 try {

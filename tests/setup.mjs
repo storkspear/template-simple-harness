@@ -44,6 +44,10 @@ export function second(x) {
   fs.writeFileSync(path.join(b, 'harness/teams.json'), JSON.stringify({ teams: [{ id: 'dev', name: '개발', members: [{ id: 'only-b', name: '나', job: 'developer' }] }] }));
   return b;
 }
+// 직업에서 스킬을 뗀다. 쓰기를 한 자리씩 끊어 보는 테스트가 스킬 파일 수만큼 늘어나지 않게.
+export function noSkills(x) {
+  for (const f of fs.readdirSync(path.join(x.repo, 'harness/jobs'))) x.edit(`jobs/${f}`, (s) => s.replace(/^(skills|preload):.*$/gm, '$1: []'));
+}
 // 파일 함수를 바꿔 끼운다. body 는 wrap(이름, (원래 함수, 인자) => …) 을 쓴다.
 export function fixture(x, body) {
   const f = path.join(x.root, 'fixture.mjs');

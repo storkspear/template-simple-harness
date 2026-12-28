@@ -6,6 +6,7 @@ auto_next: false
 model: sonnet
 mcp: []
 skills: []
+preload: [process-doc]
 ---
 ## 담당 업무
 - 영업: 제안서, 소개 메일, 후속 연락, 견적 안내문의 초안을 씁니다.

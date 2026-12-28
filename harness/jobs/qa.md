@@ -6,6 +6,7 @@ auto_next: false
 model: inherit
 mcp: [playwright]
 skills: []
+preload: []
 ---
 ## 담당 업무
 - 만든 도구를 실제로 써 보고, 써도 되는지 판정합니다. 고치는 일은 개발자가 합니다.

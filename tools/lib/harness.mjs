@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const MODELS = ['sonnet', 'haiku', 'opus', 'inherit'];
-export const LIMITS = { core: 40, job: 60, team: 30 }; // 줄 수. 부를 때마다 읽히는 글이라 줄 수가 곧 토큰이다
+export const LIMITS = { core: 40, job: 60, team: 30, preload: 150 }; // 줄 수. 부를 때마다 읽히는 글이라 줄 수가 곧 토큰이다
+export const HARNESS_SKILLS = ['team-builder', 'harness-view']; // 팀과 상관없이 늘 설치한다
 const START = '<!-- routes:start -->';
 const END = '<!-- routes:end -->';
 
@@ -52,6 +53,20 @@ export function withAgentModel(raw, model) {
   return (model === 'inherit' ? rest : rest.replace(/^---(\r?\n)(?:name:.*\r?\n)?(?:description:.*\r?\n)?/, add)) + raw.slice(head.length);
 }
 
+// 스킬 하나의 한 줄 설명과 본문(앞 설정을 뗀 것). dir 에 없으면 null
+export function readSkill(dir, name) {
+  const file = path.join(dir, name, 'SKILL.md');
+  if (path.basename(name) !== name || !fs.existsSync(file)) return null;
+  const text = read(file);
+  const [head = ''] = /^---\n[\s\S]*?\n---\n/.exec(text) ?? [];
+  // 밖에서 받은 스킬은 설명을 여러 줄(> · |)로 적기도 한다.
+  const [, first = '', more = ''] = /^description:[ \t]*(.*)\n((?:[ \t]+.*\n|\n)*)/m.exec(head) ?? [];
+  const description = `${/^[>|][+-]?$/.test(first.trim()) ? '' : first} ${more}`.replace(/\s+/g, ' ').trim().replace(/^(["'])(.*)\1$/, '$2');
+  return { description, body: text.slice(head.length).trim() };
+}
+// 지금 팀의 직업이 쓰는 스킬. 설치는 이것과 HARNESS_SKILLS 만 한다(설치한 스킬의 설명은 모든 대화에 실린다).
+export const usedSkills = (h) => new Set(h.teams.flatMap((t) => t.members ?? []).flatMap((m) => [...h.jobs[m.job].skills, ...h.jobs[m.job].preload]));
+
 // 팀 규칙은 없어도 된다. 「## 제목」 마다 나누고, 항목 아래 들여 쓴 줄은 그 항목에 잇는다.
 function readTeamRules(file) {
   const body = fs.existsSync(file) ? read(file).trim() : '';
@@ -77,7 +92,8 @@ export function readHarness(repo = REPO) {
   };
   const teams = json('teams.json').teams;
   const servers = json('mcp-catalog.json').servers;
-  if (!Array.isArray(teams) || !servers) throw new Error('teams.json 의 teams 또는 mcp-catalog.json 의 servers 가 없습니다');
+  const catalog = json('skills-catalog.json').skills;
+  if (!Array.isArray(teams) || !servers || !catalog) throw new Error('teams.json 의 teams, mcp-catalog.json 의 servers, skills-catalog.json 의 skills 가운데 없는 것이 있습니다');
 
   const jobs = {};
   for (const file of fs.readdirSync(path.join(dir, 'jobs')).filter((f) => f.endsWith('.md')).sort()) {
@@ -85,11 +101,12 @@ export function readHarness(repo = REPO) {
     const bad = (msg) => errors.push(`harness/jobs/${file}: ${msg}`);
     try {
       const job = parseJob(read(path.join(dir, 'jobs', file)));
+      job.preload ??= []; // 이 칸이 생기기 전에 만든 직업 파일
       jobs[id] = job;
       if (!ID.test(id)) bad('파일 이름은 영문 소문자 · 숫자 · - 만 씁니다');
       if (!job.label || !job.when) bad('label 과 when 이 필요합니다');
       if (!MODELS.includes(job.model)) bad(`model 은 ${MODELS.join(' · ')} 가운데 하나입니다`);
-      for (const key of ['mcp', 'skills']) if (!Array.isArray(job[key])) bad(`${key} 는 [a, b] 꼴입니다`);
+      for (const key of ['mcp', 'skills', 'preload']) if (!Array.isArray(job[key])) bad(`${key} 는 [a, b] 꼴입니다`);
       for (const name of [].concat(job.mcp ?? [])) if (!Object.hasOwn(servers, name)) bad(`mcp-catalog.json 에 없는 MCP: ${name}`);
     } catch (e) { bad(e.message); }
   }
@@ -115,7 +132,7 @@ export function readHarness(repo = REPO) {
   if (errors.length) throw new Error(errors.join('\n'));
   // teams.json 에 없는 팀의 파일은 읽지 않는다. 뺀 팀을 다시 넣을 때 쓰려고 남겨 둔 것일 수 있다.
   const withRules = teams.map((t) => ({ ...t, rules: readTeamRules(path.join(dir, 'teams', `${t.id}.md`)) }));
-  return { core: read(path.join(dir, 'core.md')), teams: withRules, jobs, servers, limits: LIMITS };
+  return { core: read(path.join(dir, 'core.md')), teams: withRules, jobs, servers, catalog, skillsDir: path.join(repo, 'skills'), limits: LIMITS };
 }
 
 // 에이전트 파일 안에서는 Claude Code 가 env 의 ${KEY} 를 바꿔 주지 않아 글자 그대로 전달된다(2.1.358 에서 확인).
@@ -128,10 +145,14 @@ export function agentFile(member, team, h) {
   const head = [`name: ${member.id}`, `description: ${JSON.stringify(`${member.name}(${job.label}, ${team.name}). ${job.when}`)}`];
   if (job.model !== 'inherit') head.push(`model: ${job.model}`);
   if (job.mcp.length) head.push(`mcpServers: ${JSON.stringify(job.mcp.map((n) => ({ [n]: inlineConfig(h.servers[n].config) })))}`);
-  if (job.skills.length) head.push(`skills: ${JSON.stringify(job.skills)}`);
+  if (job.preload.length) head.push(`skills: ${JSON.stringify(job.preload)}`); // Claude Code 는 여기 적힌 스킬의 본문을 부를 때마다 싣는다
+  const later = job.skills.filter((s) => !job.preload.includes(s)).map((s) => {
+    const when = h.catalog[s]?.use || readSkill(h.skillsDir, s)?.description;
+    return `필요할 때 쓸 스킬: ${s}${when ? ` - ${when}` : ''}\n`;
+  }).join('');
   const source = `harness/jobs/${member.job}.md${team.rules ? ` 나 harness/teams/${team.id}.md` : ''}`;
   const rules = team.rules ? `\n# 팀 규칙: ${team.name}\n${team.rules.body}\n` : '';
-  return `---\n${head.join('\n')}\n---\n<!-- simple-harness 가 만든 파일입니다. ${source} 를 고치고 build 하세요 -->\n${job.body}\n${rules}`;
+  return `---\n${head.join('\n')}\n---\n<!-- simple-harness 가 만든 파일입니다. ${source} 를 고치고 build 하세요 -->\n${job.body}\n${later && `\n${later}`}${rules}`;
 }
 
 export function coreWithRoutes(h) {

@@ -1,0 +1,8 @@
+systematic-debugging
+
+출처: https://github.com/obra/superpowers/tree/522986dabe61efd8bee711a6ffe30df679cf6195/skills/systematic-debugging
+commit: 522986dabe61efd8bee711a6ffe30df679cf6195
+라이선스: MIT (전문은 LICENSE)
+
+template-simple-harness 에 넣으면서 고친 곳:
+- SKILL.md: 함께 들어 있지 않은 스킬(test-driven-development, verification-before-completion)을 부르는 두 줄을 지움

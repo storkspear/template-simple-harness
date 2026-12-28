@@ -5,7 +5,8 @@ next: 없음
 auto_next: false
 model: sonnet
 mcp: []
-skills: []
+skills: [humanizer]
+preload: []
 ---
 ## 담당 업무
 - 소재 하나를 채널에 맞는 게시글로 씁니다. 인스타그램, 스레드, X, 블로그 소개글, 쇼츠 제목과 설명을 다룹니다.

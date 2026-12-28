@@ -71,12 +71,13 @@ test('API 모양: 정해 둔 키만, 값은 파일 그대로', async (t) => {
   assert.deepEqual(Object.keys(d), ['core', 'coreLines', 'limits', 'teams', 'mcpCatalog', 'harnessSkills', 'installed']);
   assert.equal(d.core, fs.readFileSync(path.join(x.repo, 'harness/core.md'), 'utf8'));
   assert.equal(d.installed, false);
-  assert.deepEqual(d.limits, { core: 40, job: 60, team: 30 });
+  assert.deepEqual(d.limits, { core: 40, job: 60, team: 30, preload: 150 });
   const teams = JSON.parse(fs.readFileSync(path.join(x.repo, 'harness/teams.json'), 'utf8')).teams;
   assert.deepEqual(d.teams.map((c) => [c.id, c.name, c.members.map((m) => [m.id, m.name, m.job])]), teams.map((c) => [c.id, c.name, c.members.map((m) => [m.id, m.name, m.job])]));
   const members = d.teams.flatMap((c) => c.members);
   for (const m of members) {
-    assert.deepEqual(Object.keys(m), ['id', 'name', 'job', 'label', 'when', 'next', 'auto_next', 'model', 'mcp', 'skills', 'rules', 'rulesLines']);
+    assert.deepEqual(Object.keys(m), ['id', 'name', 'job', 'label', 'when', 'next', 'auto_next', 'model', 'mcp', 'skills', 'preload', 'rules', 'rulesLines']);
+    for (const s of [...m.skills, ...m.preload]) assert.ok(s.body && s.description, s.name);
     assert.equal(typeof m.auto_next, 'boolean');
     for (const s of m.mcp) assert.deepEqual(Object.keys(s), ['name', 'label', 'use']);
     assert.equal(m.rulesLines, m.rules.split('\n').length);
@@ -84,6 +85,9 @@ test('API 모양: 정해 둔 키만, 값은 파일 그대로', async (t) => {
   const dev = members.find((m) => m.job === 'developer');
   assert.deepEqual([dev.label, dev.next, dev.auto_next, dev.model, dev.mcp[0].name], ['개발자', 'qa', true, 'inherit', 'context7']);
   assert.match(dev.rules, /^## /);
+  // 필요할 때 읽는 것과 미리 싣는 것을 나눠 낸다
+  const names = (job) => { const m = members.find((v) => v.job === job); return [m.skills.map((s) => s.name), m.preload.map((s) => s.name)]; };
+  assert.deepEqual([names('designer'), names('planner'), names('qa')], [[['ui-ux-pro-max', 'frontend-design'], []], [[], ['create-prd']], [[], []]]);
   assert.equal(d.coreLines, coreLineCount(d.core)); // 팀원 표를 뺀 줄 수
   assert.ok(d.coreLines < d.core.trimEnd().split('\n').length);
   // 안 쓰는 MCP 까지 목록에 있고, 쓰는 팀원이 맞는다

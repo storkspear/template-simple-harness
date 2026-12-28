@@ -10,7 +10,7 @@
       "label": "개발 문서 찾기",
       "use": "라이브러리의 최신 사용법 찾기. 도구를 만들 때",
       "auth": "none",
-      "config": { "type": "stdio", "command": "npx", "args": ["-y", "@upstash/context7-mcp"] }
+      "config": { "type": "http", "url": "https://mcp.context7.com/mcp" }
     },
     "notion": {
       "label": "노션",

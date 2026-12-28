@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { coreLineCount, lineCount, MODELS, REPO, readHarness } from './lib/harness.mjs';
+import { coreLineCount, HARNESS_SKILLS, lineCount, MODELS, REPO, readHarness, readSkill } from './lib/harness.mjs';
 import { changeModel, own } from './lib/files.mjs';
 
 const HOST = '127.0.0.1';
@@ -12,20 +12,13 @@ const WEB = path.join(REPO, 'web');
 const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml' };
 
 const SKILLS = path.join(REPO, 'skills');
-const HARNESS_SKILLS = ['team-builder', 'harness-view'];
 // 밖의 글꼴 · 스크립트를 부르지 않는다. 배선도의 자리는 style 속성으로 정하므로 그것만 연다.
 const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:";
 
 // 설치하면 보이는 글과 같게 {{HARNESS_REPO}} 를 채운다. 레포에 없는 스킬(~/.claude/skills 의 것)은 null.
 function skill(name) {
-  const file = path.join(SKILLS, name, 'SKILL.md');
-  if (path.basename(name) !== name || !fs.existsSync(file)) return { name, description: '', body: null };
-  const text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
-  const [head = ''] = /^---\n[\s\S]*?\n---\n/.exec(text) ?? [];
-  // 한 줄 설명. 밖에서 받은 스킬은 여러 줄(> · |)로 적기도 한다.
-  const [, first = '', more = ''] = /^description:[ \t]*(.*)\n((?:[ \t]+.*\n|\n)*)/m.exec(head) ?? [];
-  const description = `${/^[>|][+-]?$/.test(first.trim()) ? '' : first} ${more}`.replace(/\s+/g, ' ').trim().replace(/^(["'])(.*)\1$/, '$2');
-  return { name, description, body: text.slice(head.length).replaceAll('{{HARNESS_REPO}}', REPO.replaceAll('\\', '/')).trim() };
+  const s = readSkill(SKILLS, name);
+  return s ? { name, description: s.description, body: s.body.replaceAll('{{HARNESS_REPO}}', REPO.replaceAll('\\', '/')) } : { name, description: '', body: null };
 }
 
 // 켜 둔 채로 하네스를 고쳐도 새로 고침이면 보이도록 요청마다 읽는다.
@@ -34,7 +27,7 @@ function view() {
   const member = ({ id, name, job }) => {
     const j = jobs[job];
     const mcp = j.mcp.map((n) => ({ name: n, label: servers[n].label, use: servers[n].use }));
-    return { id, name, job, label: j.label, when: j.when, next: j.next || '없음', auto_next: j.auto_next, model: j.model, mcp, skills: j.skills.map(skill), rules: j.body, rulesLines: lineCount(j.body) };
+    return { id, name, job, label: j.label, when: j.when, next: j.next || '없음', auto_next: j.auto_next, model: j.model, mcp, skills: j.skills.map(skill), preload: j.preload.map(skill), rules: j.body, rulesLines: lineCount(j.body) };
   };
   const members = teams.flatMap((c) => c.members ?? []);
   return {

@@ -6,6 +6,7 @@ auto_next: false
 model: sonnet
 mcp: []
 skills: []
+preload: []
 ---
 ## 담당 업무
 - 정해진 주제의 새 소식과 쓸모 있는 자료를 찾아, 나눌 만한 것만 골라 짧게 정리합니다.

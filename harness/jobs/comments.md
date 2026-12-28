@@ -6,6 +6,7 @@ auto_next: false
 model: haiku
 mcp: []
 skills: []
+preload: []
 ---
 ## 담당 업무
 - 받은 댓글을 종류별로 나누고, 답할 것을 골라 답글 초안을 씁니다.

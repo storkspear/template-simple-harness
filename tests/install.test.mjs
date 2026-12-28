@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { SRC, setup, snap, pass } from './setup.mjs';
+import { SRC, noSkills, setup, snap, pass } from './setup.mjs';
 import { coreLineCount, parseJob, readHarness } from '../tools/lib/harness.mjs';
 
 test('빈 HOME: 설치 → 목록 대조 → 다시 설치해도 같음 → 삭제하면 빈 HOME', (t) => {
@@ -86,6 +86,7 @@ test('설치 뒤 더한 팀원의 이름이 사용자 파일과 겹치면 build 
 // 끊긴 자리마다: 파일 쓰기를 n 번째에서 죽인 뒤 다시 설치하고 삭제한다.
 test('설치 도중 어느 쓰기에서 끊겨도 다시 설치하면 끝나고, 삭제하면 원래와 같음', (t) => {
   const x = setup(t);
+  noSkills(x);
   x.put('.claude/CLAUDE.md', '# 내 규칙');
   x.put('.claude/agents/mine.md', 'mine');
   pass(x.run('build'));
@@ -97,7 +98,8 @@ for (const f of ['writeFileSync','renameSync','copyFileSync','rmSync']) { const 
 syncBuiltinESMExports();`);
   const dying = (tool, at) => spawnSync(process.execPath, ['--import', `file://${encodeURI(kill)}`, path.join(x.repo, 'tools', `${tool}.mjs`)], { env: { ...process.env, SIMPLE_HARNESS_HOME: x.home, KILL_AT: String(at) } }).status;
   let full, cuts = 0;
-  for (let at = 1; at < 100; at++) {
+  for (let at = 1; ; at++) {
+    assert.ok(at < 100);
     const status = dying('install', at);
     if (status === 0) break;
     assert.equal(status, 9);
@@ -235,13 +237,13 @@ test('직업 설정 읽기: 뒤 설명은 떼고 해시태그와 콜론은 남�
   assert.deepEqual(job, { when: '글과 #해시태그: 쓸 때', next: '없음', mcp: ['a', 'b'], skills: [], auto_next: false, body: '## 담당 업무' });
 });
 
-test('견본: 비운 뒤 teams.sample.json 을 그대로 옮기면 5개 팀 10명이 설치되고, auto_next 는 boolean', (t) => {
+test('견본: 비운 뒤 teams.sample.json 을 그대로 옮기면 5개 팀 12명이 설치되고, auto_next 는 boolean', (t) => {
   const x = setup(t);
   x.edit('teams.json', () => '{ "teams": [] }');
   pass(x.run('install'));
   fs.copyFileSync(path.join(x.repo, 'harness/teams.sample.json'), path.join(x.repo, 'harness/teams.json'));
   pass(x.run('build'));
-  assert.equal(fs.readdirSync(path.join(x.claude, 'agents')).length, 10);
+  assert.equal(fs.readdirSync(path.join(x.claude, 'agents')).length, 12);
   const h = readHarness(x.repo);
   assert.equal(h.teams.length, 5);
   assert.equal(h.jobs.developer.auto_next, true);
@@ -254,9 +256,10 @@ test('팀 규칙: 그 팀의 팀원에게만 직업 규칙서 뒤에 붙고, 지
   const file = path.join(x.repo, 'harness/teams/development.md');
   fs.rmSync(path.join(x.repo, 'harness/teams'), { recursive: true });
   pass(x.run('install'));
-  const { jobs, teams } = readHarness(x.repo);
+  const { jobs, teams, catalog } = readHarness(x.repo);
+  const later = (job) => jobs[job].skills.map((s) => `필요할 때 쓸 스킬: ${s} - ${catalog[s].use}\n`).join('');
   assert.ok(teams.every((team) => team.rules === null));
-  assert.equal(agent('cs-1'), `---\nname: cs-1\ndescription: "보람(CS 담당, 운영). ${jobs.cs.when}"\nmodel: sonnet\n---\n<!-- simple-harness 가 만든 파일입니다. harness/jobs/cs.md 를 고치고 build 하세요 -->\n${jobs.cs.body}\n`);
+  assert.equal(agent('cs-1'), `---\nname: cs-1\ndescription: "보람(CS 담당, 운영). ${jobs.cs.when}"\nmodel: sonnet\n---\n<!-- simple-harness 가 만든 파일입니다. harness/jobs/cs.md 를 고치고 build 하세요 -->\n${jobs.cs.body}\n\n${later('cs')}`);
   const before = snap(path.join(x.claude, 'agents'));
   fs.mkdirSync(path.dirname(file));
   for (const empty of ['', '\n \n']) {
@@ -269,10 +272,10 @@ test('팀 규칙: 그 팀의 팀원에게만 직업 규칙서 뒤에 붙고, 지
   const body = '- 제목 없는 항목\n\n## 말투\n1. 존댓말\n   이어지는 줄\n- 짧게';
   assert.deepEqual(readHarness(x.repo).teams.find((team) => team.id === 'development').rules, { lines: 6, body,
     sections: [{ title: '', items: ['제목 없는 항목'] }, { title: '말투', items: ['존댓말\n이어지는 줄', '짧게'] }] });
-  for (const id of ['developer-1', 'qa-1']) assert.ok(agent(id).endsWith(`${jobs[id.slice(0, -2)].body}\n\n# 팀 규칙: 개발\n${body}\n`));
+  for (const id of ['planner-1', 'designer-1', 'developer-1', 'qa-1']) assert.ok(agent(id).endsWith(`${jobs[id.slice(0, -2)].body}\n${later(id.slice(0, -2)) && `\n${later(id.slice(0, -2))}`}\n# 팀 규칙: 개발\n${body}\n`));
   assert.match(agent('qa-1'), /harness\/jobs\/qa\.md 나 harness\/teams\/development\.md 를 고치고/);
   const changed = snap(path.join(x.claude, 'agents'));
-  assert.deepEqual(Object.keys(before).filter((f) => before[f] !== changed[f]), ['developer-1.md', 'qa-1.md']);
+  assert.deepEqual(Object.keys(before).filter((f) => before[f] !== changed[f]), ['designer-1.md', 'developer-1.md', 'planner-1.md', 'qa-1.md']);
   fs.rmSync(file);
   pass(x.run('build'));
   assert.deepEqual(snap(path.join(x.claude, 'agents')), before);
@@ -283,7 +286,7 @@ test('줄 수 상한: 공통 40 · 직업 60 · 팀 30줄까지는 조용하고,
   const list = (n) => Array.from({ length: n }, (_, i) => `- ${i}\n`).join('');
   const team = (n) => fs.writeFileSync(path.join(x.repo, 'harness/teams/marketing.md'), list(n));
   const job = (n) => x.edit('jobs/qa.md', (s) => s.replace(/(\n---\n)[\s\S]*$/, `$1${list(n)}`));
-  assert.deepEqual(readHarness(x.repo).limits, { core: 40, job: 60, team: 30 });
+  assert.deepEqual(readHarness(x.repo).limits, { core: 40, job: 60, team: 30, preload: 150 });
   team(30);
   job(60);
   const quiet = x.run('install');
@@ -297,7 +300,7 @@ test('줄 수 상한: 공통 40 · 직업 60 · 팀 30줄까지는 조용하고,
   for (const re of [/teams\/marketing\.md 가 31줄/, /jobs\/qa\.md 가 61줄/, /core\.md 가 41줄/]) assert.match(loud.out, re);
 });
 
-test('core.md 상한은 팀원 표를 빼고 셈: 직업 15개에 표 밖 40줄이면 조용하고 41줄이면 알림', (t) => {
+test('core.md 상한은 팀원 표를 빼고 셈: 직업 17개에 표 밖 40줄이면 조용하고 41줄이면 알림', (t) => {
   const x = setup(t);
   const core = () => fs.readFileSync(path.join(x.repo, 'harness/core.md'), 'utf8');
   const extra = [1, 2, 3, 4, 5].map((n) => `extra${n}`);
@@ -311,7 +314,7 @@ test('core.md 상한은 팀원 표를 빼고 셈: 직업 15개에 표 밖 40줄�
   x.edit('core.md', (s) => `${s.trimEnd()}\n${'- 더함\n'.repeat(40 - lines)}`);
   const quiet = x.run('install');
   pass(quiet);
-  assert.equal(core().match(/^\| .*-1\(/gm).length, 15);
+  assert.equal(core().match(/^\| .*-1\(/gm).length, 17);
   assert.ok(core().trimEnd().split('\n').length > 40);
   assert.doesNotMatch(quiet.out, /알림/);
   x.edit('core.md', (s) => `${s}- 한 줄 더\n`);

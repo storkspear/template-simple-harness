@@ -1,0 +1,9 @@
+frontend-design
+
+출처: https://github.com/anthropics/skills/tree/719bc4d770751e89b8937629f83a2f87bcdef070/skills/frontend-design
+commit: 719bc4d770751e89b8937629f83a2f87bcdef070
+라이선스: Apache-2.0 (전문은 LICENSE)
+
+template-simple-harness 에 넣으면서 고친 곳:
+- LICENSE.txt 의 이름을 LICENSE 로 바꾸고 SKILL.md 의 그 이름도 맞춤
+- SKILL.md: 고쳤다는 표시 한 줄을 더함

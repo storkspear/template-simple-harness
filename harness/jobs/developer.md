@@ -5,7 +5,8 @@ next: qa
 auto_next: true
 model: inherit
 mcp: [context7]
-skills: []
+skills: [systematic-debugging]
+preload: []
 ---
 ## 담당 업무
 - 업무에 필요한 작은 도구를 만들고 고칩니다. 쓰는 사람은 개발을 모른다고 생각합니다.

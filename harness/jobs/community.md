@@ -6,6 +6,7 @@ auto_next: false
 model: haiku
 mcp: []
 skills: []
+preload: []
 ---
 ## 담당 업무
 - 톡방에 올릴 글을 쓰고, 방 규칙과 운영 계획을 정리합니다.

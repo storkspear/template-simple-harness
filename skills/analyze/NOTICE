@@ -1,0 +1,10 @@
+analyze
+
+출처: https://github.com/anthropics/knowledge-work-plugins/tree/cda82fc853026cda5cfac488ea6d931cf5c89859/data/skills/analyze
+commit: cda82fc853026cda5cfac488ea6d931cf5c89859
+라이선스: Apache-2.0 (전문은 LICENSE)
+
+template-simple-harness 에 넣으면서 고친 곳:
+- SKILL.md: 폴더 밖의 CONNECTORS.md 를 가리키는 줄을 지움
+- SKILL.md: 함께 들어 있지 않은 스킬(sql-queries, data-visualization)을 부르는 두 줄을 지움
+- SKILL.md: 고쳤다는 표시 한 줄을 더함

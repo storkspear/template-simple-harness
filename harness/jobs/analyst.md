@@ -6,6 +6,7 @@ auto_next: false
 model: sonnet
 mcp: []
 skills: []
+preload: [analyze]
 ---
 ## 담당 업무
 - 사용자가 준 성과 자료(CSV, 표, 화면 캡처)를 읽고 결론과 다음에 할 일을 냅니다.
