@@ -1,6 +1,6 @@
 // 오른쪽 상세의 글. 탭(규칙서 · MCP · 스킬)은 위, 내용은 한 열.
 import { esc, icon, inline, jobIcon, md, sections, T } from './text.js';
-import { firstOf, IDLE, isLong } from './model.js';
+import { firstOf, IDLE, isLong, ruleCount } from './model.js';
 
 // 크루원은 직업으로 먼저 알아보고, 이름은 곁에 둔다
 const who = (m) => `${T(m.label)}<span class="n">${T(m.name)}</span>`;
@@ -55,7 +55,7 @@ export function panel(model, selected, wanted) {
   const group = kindOf(tab);
 
   const tabs = [
-    !idle && ['rules', 'doc', m ? '규칙서' : '공통 규칙', `${m ? m.rulesLines : model.coreLines}줄`],
+    !idle && ['rules', 'doc', m ? '규칙서' : '공통 규칙', ruleCount(rules)],
     mcp.length && [firstOf('mcp', mcp), 'plug', 'MCP', mcp.length],
     skills.length && [firstOf('skill', skills), 'skill', '스킬', skills.length],
   ].filter(Boolean);

@@ -4,7 +4,7 @@
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, "D2Coding", "Malgun Gothic", monospace;
   --bg: #E9EDF5; --dot: #C3CCDD; --node: #FFFFFF; --frame: #DFE5F1; --soft: #F1F4FA; --line: #C9D1E2;
   --ink: #141B33; --dim: #56607C; --wire: #8C98B8; --hot: #C8331B;
-  --act: #2446D8; --on-act: #FFFFFF; --mcp: #0A7280; --skill: #8A5A00; --model: #5A47C9;
+  --act: #2446D8; --on-act: #FFFFFF; --mcp: #0A7280; --skill: #8A5A00; --model: #5A47C9; --ok: #177A43; --warn: #C2410C;
   --shadow: 0 1px 2px #141b3314, 0 8px 20px -12px #141b3340;
   --panel: 480px; --covered: 0px;
 }
@@ -12,7 +12,7 @@
   color-scheme: dark;
   --bg: #0B1226; --dot: #25305299; --node: #18213C; --frame: #111A33; --soft: #202B4B; --line: #34406A;
   --ink: #EDF1FC; --dim: #9CA8C9; --wire: #5C6A97; --hot: #FF7A5E;
-  --act: #8FA8FF; --on-act: #0B1226; --mcp: #52D3E3; --skill: #F2C14E; --model: #AFA2FF;
+  --act: #8FA8FF; --on-act: #0B1226; --mcp: #52D3E3; --skill: #F2C14E; --model: #AFA2FF; --ok: #4FD68A; --warn: #FFB35C;
   --shadow: 0 8px 20px -10px #0009;
 }
 * { box-sizing: border-box; margin: 0; }
@@ -69,6 +69,27 @@ button.node:hover { border-color: var(--act); }
 .node.main .badge { background: color-mix(in srgb, var(--on-act) 15%, transparent); }
 .node.ghost { border-style: dashed; border-color: var(--wire); box-shadow: none; color: var(--dim); }
 .node .say { font-size: 15px; font-weight: 500; color: var(--ink); }
+/* 규칙서 점검: 도는 중 · 이상 없음 · 상한을 넘은 파일 */
+#check { position: relative; }
+#check:empty { display: none; }
+#check > button { display: flex; align-items: center; justify-content: center; gap: 7px; width: auto; min-width: 42px; padding: 0 10px; }
+.mark { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: var(--node); }
+.mark svg.i { width: 14px; height: 14px; stroke-width: 2.2; }
+.busy .mark { color: var(--act); }
+.busy .mark svg.i { width: 20px; height: 20px; stroke-width: 1.8; animation: turn .9s linear infinite; }
+@keyframes turn { to { rotate: 360deg; } }
+.ok .mark { background: var(--ok); }
+.over .mark { background: var(--warn); }
+.over > .t { font-size: 14px; font-weight: 700; color: var(--warn); }
+#found { position: absolute; right: 0; top: 52px; width: 340px; max-height: min(420px, 70vh); overflow: auto; padding: 6px; border-radius: 12px; background: var(--node); border: 1px solid var(--line); box-shadow: 0 1px 2px #141b3314, 0 16px 36px -12px #141b3366; }
+#found p { padding: 11px 12px; font-size: 14px; line-height: 20px; }
+#found p b { margin-left: 5px; color: var(--warn); }
+#found button { display: grid; grid-template-columns: minmax(0, 1fr) auto; place-items: center start; gap: 1px 12px; width: 100%; height: auto; min-height: 58px; padding: 8px 12px; border-radius: 8px; }
+#found button b { max-width: 100%; font-size: 14px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#found button i { font-style: normal; font-size: 13px; line-height: 20px; color: var(--warn); font-weight: 600; font-variant-numeric: tabular-nums; }
+#found button code { grid-column: 1 / -1; padding: 0; background: none; font: 400 12.5px/18px var(--mono); color: var(--dim); overflow-wrap: anywhere; }
+#found button:focus-visible { outline-offset: -2px; }
+
 /* 모델 고르기 */
 #menu { position: fixed; z-index: 10; width: 232px; padding: 6px; border-radius: 12px; background: var(--node); border: 1px solid var(--line); box-shadow: 0 1px 2px #141b3314, 0 16px 36px -12px #141b3366; }
 #menu button { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 40px; padding: 0 12px; border-radius: 8px; font-size: 14px; font-weight: 500; }
@@ -221,6 +242,7 @@ h1 { font-size: 15px; font-weight: 700; padding: 0 16px; }
 .text :is(th, td) { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 .text th { font-weight: 600; color: var(--dim); white-space: nowrap; }
 
+@media (max-width: 560px) { #found { position: fixed; left: 12px; right: 12px; top: 68px; width: auto; } }
 @media (max-width: 900px) {
   #panel { width: 100%; border-left: 0; }
   #grip { display: none; }

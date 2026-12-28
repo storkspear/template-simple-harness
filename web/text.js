@@ -15,6 +15,8 @@ const PATHS = {
   search: '<circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4l3.6 3.6"/>',
   copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M3.5 10.5h-1v-8h8v1"/>',
   down: '<path d="M4.5 6.5L8 10l3.5-3.5"/>',
+  bang: '<path d="M8 3.4v5.4M8 12v.1"/>',
+  turn: '<path d="M8 2a6 6 0 1 1-6 6"/>',
   check: '<path d="M3 8.5l3.3 3.3L13 4.8"/>',
   alert: '<path d="M8 2l6.3 11.5H1.7zM8 6.5v3.2M8 11.7v.1"/>',
   plus: '<path d="M8 3v10M3 8h10"/>',

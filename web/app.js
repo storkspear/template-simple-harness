@@ -1,5 +1,5 @@
 // 내 하네스: 서버가 읽어 준 구성을 배선도로 보인다. 고칠 수 있는 것은 직업의 모델뿐이다.
-import { build, CORE, IDLE, MODEL } from './model.js';
+import { build, CORE, IDLE, MODEL, overLimit } from './model.js';
 import { broken, diagram } from './diagram.js';
 import { kindOf, panel } from './panel.js';
 import { esc, icon, T } from './text.js';
@@ -177,6 +177,75 @@ function select(go) {
 function close() { selected = ''; tab = ''; draw(); }
 const focus = (where, attr, value) => $(`[data-${attr}="${CSS.escape(value)}"]`, where)?.focus({ preventScroll: true });
 
+async function read() {
+  const res = await fetch('/api/harness');
+  const text = await res.text();
+  const data = JSON.parse(text);
+  if (!res.ok) throw new Error(data.error);
+  return { text, data };
+}
+const OFFLINE = '화면을 켠 프로그램이 꺼져 있습니다.';
+const reason = (e) => (e instanceof TypeError ? OFFLINE : e.message);
+function stats() {
+  const used = model.catalog.length - model.idle.length;
+  $('#stats').innerHTML = [['크루', model.crews.length], ['크루원', model.all.length], ['MCP', `${used} / ${model.catalog.length}`], ['스킬', model.skillCount]].map(([k, v]) => `<span>${T(k)}<b>${T(v)}</b></span>`).join('');
+}
+// 서버가 새로 준 구성으로 바꾼다. 보던 자리는 그대로 둔다.
+function take(data) {
+  model = build(data);
+  if (selected && ![CORE, IDLE].includes(selected) && !model.byId(selected)) { selected = ''; tab = ''; }
+  world.innerHTML = '';
+  stats();
+  draw({ smooth: false, refit: false });
+}
+
+// 규칙서 점검: 들어올 때 한 번, 그 뒤로는 단추를 누를 때만 다시 읽는다
+const checkBox = $('#check');
+const found = () => $('#found', checkBox);
+let last = ''; // 마지막으로 읽은 글. 달라졌을 때만 다시 그린다
+let checking = false;
+let trouble = '';
+function closeFound() {
+  if (!found()) return;
+  found().remove();
+  $('button', checkBox).setAttribute('aria-expanded', 'false');
+}
+function showFound() {
+  const files = overLimit(model);
+  const html = trouble ? `<p>점검하지 못했습니다. ${esc(trouble)}</p>`
+    : files.length ? `<p>상한을 넘는 규칙서<b>${files.length}</b></p>${files.map((f) => `<button data-go="${f.go}"><b>${esc(f.label)}</b><i>${f.lines}줄 · 상한 ${f.max}줄</i><code>${esc(f.file)}</code></button>`).join('')}`
+      : '<p>상한을 넘는 규칙서 없음</p>';
+  if (!found()) checkBox.insertAdjacentHTML('beforeend', '<div id="found" role="group" aria-label="규칙서 점검 결과" aria-live="polite"></div>');
+  if (found().innerHTML !== html) found().innerHTML = html;
+  $('button', checkBox).setAttribute('aria-expanded', 'true');
+}
+function mark(state, says, count = '') {
+  const button = $('button', checkBox);
+  button.className = state;
+  button.title = says;
+  button.setAttribute('aria-label', says);
+  button.innerHTML = `<span class="mark">${icon({ busy: 'turn', ok: 'check', over: 'bang' }[state])}</span>${count ? T(count) : ''}`;
+}
+async function inspect(load) {
+  if (checking) return;
+  checking = true;
+  mark('busy', '규칙서 점검 중');
+  const turn = new Promise((done) => setTimeout(done, calm.matches ? 0 : 900)); // 적어도 한 바퀴
+  try {
+    const { text, data } = await load();
+    trouble = '';
+    if (text !== last && last) take(data);
+    last = text;
+  } catch (e) { trouble = reason(e); }
+  await turn;
+  checking = false;
+  const n = overLimit(model).length;
+  if (trouble) mark('over', '규칙서를 점검하지 못함');
+  else if (n) mark('over', `상한을 넘는 규칙서 ${n}개`, n);
+  else mark('ok', '상한을 넘는 규칙서 없음');
+  if (found()) showFound();
+}
+
 // 모델 고르기: 누른 이름표 아래에 열리고, 고르면 바로 규칙서에 적힌다
 let changing = false;
 const chipOf = (id) => $(`[data-model="${id}"]`, world);
@@ -212,12 +281,9 @@ async function setModel(value) {
     const res = await fetch('/api/model', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ job: m.job, model: value }) });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
-    model = build(data);
     closeMenu();
-    world.innerHTML = '';
-    if (selected && ![CORE, IDLE].includes(selected) && !model.byId(selected)) { selected = ''; tab = ''; }
-    draw({ smooth: false, refit: false });
-  } catch (e) { error = e instanceof TypeError ? '화면을 켠 프로그램이 꺼져 있습니다.' : e.message; }
+    take(data);
+  } catch (e) { error = reason(e); }
   changing = false;
   menu.removeAttribute('aria-busy');
   if (error) openMenu(id, error);
@@ -253,6 +319,7 @@ addEventListener('pointermove', (e) => {
 });
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { drag = null; canvas.classList.remove('dragging'); });
 canvas.addEventListener('wheel', (e) => {
+  if (e.target.closest('#found')) return;
   e.preventDefault();
   if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY / 200), e.clientX, e.clientY);
   else { ox -= e.deltaX; oy -= e.deltaY; }
@@ -267,6 +334,15 @@ canvas.addEventListener('click', (e) => {
 addEventListener('click', (e) => {
   const hit = (q) => e.target.closest(q);
   const go = hit('[data-go]');
+  if (hit('#check > button')) {
+    if (found()) closeFound();
+    else { showFound(); inspect(read); }
+    return;
+  }
+  if (hit('#found') && !go) return;
+  const wasFound = Boolean(found());
+  const picked = go && hit('#found');
+  closeFound();
   const chip = hit('[data-model]');
   const was = menu.hidden ? '' : menu.dataset.of;
   if (hit('#menu')) { if (hit('[data-value]')) setModel(hit('[data-value]').dataset.value); return; }
@@ -282,7 +358,7 @@ addEventListener('click', (e) => {
     if (how === 'fit') fit(view.bounds, true);
     else { zoomAt(how === 'plus' ? 1.2 : 1 / 1.2, w / 2, canvas.clientHeight / 2); move(true); }
   } else if (go) {
-    const where = world.contains(go) ? world : detail;
+    const where = picked || world.contains(go) ? world : detail;
     if (go.matches('.node') && go.dataset.go === selected) close();
     else select(go.dataset.go);
     focus(where, 'go', go.dataset.go);
@@ -294,7 +370,7 @@ addEventListener('click', (e) => {
     draw({ refit: false });
     if (inRows) $('[data-back]', detail).focus({ preventScroll: true });
     else focus(detail, 'tab', 'back' in button.dataset && finding.last ? finding.last : button.dataset.tab);
-  } else if (hit('[data-close]') || (selected && !was && hit('#canvas') && !hit('.box'))) leave();
+  } else if (hit('[data-close]') || (selected && !was && !wasFound && hit('#canvas') && !hit('.box'))) leave();
 });
 function leave() { const from = selected; close(); focus(world, 'go', from); }
 menu.addEventListener('keydown', (e) => {
@@ -307,6 +383,7 @@ menu.addEventListener('keydown', (e) => {
   e.stopPropagation();
 });
 addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && found()) { closeFound(); $('button', checkBox).focus(); return; }
   if (e.key !== 'Escape' || !selected || e.isComposing) return;
   const input = $('#find', detail);
   if (input?.value) { input.value = ''; finding.query = ''; find(); input.focus(); } else leave();
@@ -351,12 +428,11 @@ $('#theme').innerHTML = `<button class="theme" aria-label="밝은 화면 · 어�
 $('#zoom').innerHTML = [['minus', '축소'], ['fit', '전체 보기'], ['plus', '확대']].map(([k, s]) => `<button data-zoom="${k}" aria-label="${s}" title="${s}">${icon(k)}</button>`).join('');
 
 try {
-  const res = await fetch('/api/harness');
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error);
-  model = build(data);
-  const used = model.catalog.length - model.idle.length;
-  $('#stats').innerHTML = [['크루', model.crews.length], ['크루원', model.all.length], ['MCP', `${used} / ${model.catalog.length}`], ['스킬', model.skillCount]].map(([k, v]) => `<span>${T(k)}<b>${T(v)}</b></span>`).join('');
+  const first = await read();
+  model = build(first.data);
+  stats();
+  checkBox.innerHTML = '<button aria-haspopup="true" aria-expanded="false"></button>';
+  inspect(() => first);
   let start = '';
   try { start = decodeURIComponent(location.hash.slice(1)); } catch { /* 잘못 적은 주소 */ }
   const id = start.split('/')[0];

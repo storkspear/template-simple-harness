@@ -1,6 +1,6 @@
 // 배선도의 자리와 선. 나 → 공통 규칙 → 크루 → 다음 크루원. 연 크루원 아래로 규칙서 · MCP · 스킬이 갈라진다.
 import { esc, icon, jobIcon, T } from './text.js';
-import { CORE, firstOf, IDLE, MODEL } from './model.js';
+import { CORE, firstOf, IDLE, MODEL, ruleCount } from './model.js';
 
 const NODE_W = 330;
 const NODE_H = 58;
@@ -60,7 +60,7 @@ function detour([x1, y1], [x2, y2], isOpen) {
 }
 
 const branchesOf = (m) => [
-  { kind: 'rules', icon: 'doc', label: '규칙서', count: `${m.rulesLines} / 60줄`, go: 'rules', items: m.sections.map((s, i) => ({ go: `sec:${i}`, label: s.title.replaceAll('`', '') || '개요', count: s.count })) },
+  { kind: 'rules', icon: 'doc', label: '규칙서', count: ruleCount(m.sections), go: 'rules', items: m.sections.map((s, i) => ({ go: `sec:${i}`, label: s.title.replaceAll('`', '') || '개요', count: s.count })) },
   { kind: 'mcp', icon: 'plug', label: 'MCP', count: m.mcp.length, go: firstOf('mcp', m.mcp), items: m.mcp.map((s) => ({ go: `mcp:${s.name}`, label: s.label })) },
   { kind: 'skill', icon: 'skill', label: '스킬', count: m.skills.length, go: firstOf('skill', m.skills), items: m.skills.map((s) => ({ go: `skill:${s.name}`, label: s.name })) },
 ].filter((b) => b.items.length);
@@ -178,7 +178,7 @@ export function diagram(model, open) {
   const midY = spot ? spot.y : crewsH / 2;
   const nodeY = midY - NODE_H / 2;
   nodes.push(me(midY));
-  nodes.push(`<button class="node main" data-key="core" data-go="${CORE}" ${at(CORE_X, nodeY, CORE_RIGHT - CORE_X, NODE_H)}><span class="badge">${icon('doc')}</span><span class="two"><span class="name">공통 규칙</span><span class="job">${model.coreLines} / 40줄</span></span></button>`);
+  nodes.push(`<button class="node main" data-key="core" data-go="${CORE}" ${at(CORE_X, nodeY, CORE_RIGHT - CORE_X, NODE_H)}><span class="badge">${icon('doc')}</span><span class="two"><span class="name">공통 규칙</span><span class="job">규칙 ${ruleCount(model.coreSections)}개</span></span></button>`);
   model.harnessSkills.forEach((s, i) => chip({ of: 'core', x: CORE_X + 8, y: nodeY + NODE_H + 12 + i * 36, kind: 'skill', name: 'skill', label: s.name, go: `${CORE}/skill:${s.name}`, title: s.name }));
   const leftBottom = Math.max(midY + 92, nodeY + NODE_H + 12 + model.harnessSkills.length * 36);
 
