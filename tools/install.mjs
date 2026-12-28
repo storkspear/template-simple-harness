@@ -8,7 +8,7 @@ try {
   const r = sync({ install: true });
   for (const n of r.notes) console.log(`알림: ${n}`);
   if (process.env.CLAUDE_CONFIG_DIR && !process.env.SIMPLE_HARNESS_HOME) console.log(`알림: CLAUDE_CONFIG_DIR 이 설정되어 있습니다. 이 하네스는 ${r.claude} 에 설치되므로, 그 변수를 쓰는 Claude Code 에서는 보이지 않습니다`);
-  console.log(`설치했습니다: 크루원 ${r.agents}명 (${r.claude}). Claude Code 를 새로 켜면 쓸 수 있습니다`);
+  console.log(`설치했습니다: 팀원 ${r.agents}명 (${r.claude}). Claude Code 를 새로 켜면 쓸 수 있습니다`);
 } catch (e) {
   console.error(`멈춤: ${e.message}`);
   process.exitCode = 1;

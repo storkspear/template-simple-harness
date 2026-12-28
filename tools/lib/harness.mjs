@@ -6,10 +6,13 @@ import { fileURLToPath } from 'node:url';
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const MODELS = ['sonnet', 'haiku', 'opus', 'inherit'];
+export const LIMITS = { core: 40, job: 60, team: 30 }; // 줄 수. 부를 때마다 읽히는 글이라 줄 수가 곧 토큰이다
 const START = '<!-- routes:start -->';
 const END = '<!-- routes:end -->';
 
 const read = (file) => fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+
+export const lineCount = (text) => text.trimEnd().split('\n').length;
 
 // 「키: 값」 한 줄과 [a, b] 목록만 읽는다. 뒤에 붙은 설명은 「 # 」 처럼 # 다음이 빈칸일 때만 뗀다(#해시태그 를 지우지 않으려고).
 export function parseJob(text) {
@@ -27,15 +30,32 @@ export function parseJob(text) {
   return { ...meta, auto_next: meta.auto_next === 'true', body: m[2].trim() };
 }
 
+// 팀 규칙은 없어도 된다. 「## 제목」 마다 나누고, 항목 아래 들여 쓴 줄은 그 항목에 잇는다.
+function readTeamRules(file) {
+  const body = fs.existsSync(file) ? read(file).trim() : '';
+  if (!body) return null;
+  const sections = [];
+  for (const line of body.split('\n')) {
+    const title = /^## (.*)/.exec(line);
+    const item = /^(?:-|\d+\.) (.*)/.exec(line);
+    if (title) sections.push({ title: title[1].trim(), items: [] });
+    else if (item) {
+      if (!sections.length) sections.push({ title: '', items: [] });
+      sections.at(-1).items.push(item[1]);
+    } else if (/^\s+\S/.test(line) && sections.at(-1)?.items.length) sections.at(-1).items.push(`${sections.at(-1).items.pop()}\n${line.trim()}`);
+  }
+  return { lines: lineCount(body), sections, body };
+}
+
 export function readHarness(repo = REPO) {
   const dir = path.join(repo, 'harness');
   const errors = [];
   const json = (name) => {
     try { return JSON.parse(read(path.join(dir, name))); } catch (e) { throw new Error(`harness/${name}: ${e.message}`); }
   };
-  const crews = json('crews.json').crews;
+  const teams = json('teams.json').teams;
   const servers = json('mcp-catalog.json').servers;
-  if (!Array.isArray(crews) || !servers) throw new Error('crews.json 의 crews 또는 mcp-catalog.json 의 servers 가 없습니다');
+  if (!Array.isArray(teams) || !servers) throw new Error('teams.json 의 teams 또는 mcp-catalog.json 의 servers 가 없습니다');
 
   const jobs = {};
   for (const file of fs.readdirSync(path.join(dir, 'jobs')).filter((f) => f.endsWith('.md')).sort()) {
@@ -61,17 +81,19 @@ export function readHarness(repo = REPO) {
     if (/\$\{/.test(JSON.stringify([config.command, config.args, config.url]))) bad('command · args · url 의 ${…} 는 바뀌지 않습니다. env 나 headers 로 적습니다');
   }
   const seen = new Set();
-  for (const item of crews.flatMap((c) => [c, ...(c.members ?? [])])) {
-    if (!ID.test(item.id ?? '')) errors.push(`crews.json: id 는 영문 소문자 · 숫자 · - 만 씁니다: ${item.id}`);
-    if (!item.name) errors.push(`crews.json: ${item.id} 의 name 이 없습니다`);
+  for (const item of teams.flatMap((t) => [t, ...(t.members ?? [])])) {
+    if (!ID.test(item.id ?? '')) errors.push(`teams.json: id 는 영문 소문자 · 숫자 · - 만 씁니다: ${item.id}`);
+    if (!item.name) errors.push(`teams.json: ${item.id} 의 name 이 없습니다`);
   }
-  for (const m of crews.flatMap((c) => c.members ?? [])) {
-    if (seen.has(m.id)) errors.push(`crews.json: 크루원 id 가 겹칩니다: ${m.id}`);
+  for (const m of teams.flatMap((t) => t.members ?? [])) {
+    if (seen.has(m.id)) errors.push(`teams.json: 팀원 id 가 겹칩니다: ${m.id}`);
     seen.add(m.id);
-    if (!Object.hasOwn(jobs, m.job)) errors.push(`crews.json: ${m.id} 의 직업 파일이 없습니다: ${m.job}`);
+    if (!Object.hasOwn(jobs, m.job)) errors.push(`teams.json: ${m.id} 의 직업 파일이 없습니다: ${m.job}`);
   }
   if (errors.length) throw new Error(errors.join('\n'));
-  return { core: read(path.join(dir, 'core.md')), crews, jobs, servers };
+  // teams.json 에 없는 팀의 파일은 읽지 않는다. 뺀 팀을 다시 넣을 때 쓰려고 남겨 둔 것일 수 있다.
+  const withRules = teams.map((t) => ({ ...t, rules: readTeamRules(path.join(dir, 'teams', `${t.id}.md`)) }));
+  return { core: read(path.join(dir, 'core.md')), teams: withRules, jobs, servers, limits: LIMITS };
 }
 
 // 에이전트 파일 안에서는 Claude Code 가 env 의 ${KEY} 를 바꿔 주지 않아 글자 그대로 전달된다(2.1.358 에서 확인).
@@ -79,20 +101,22 @@ export function readHarness(repo = REPO) {
 const inlineConfig = ({ env, ...config }) => config;
 
 // JSON 은 YAML 로도 읽히므로 한 줄 JSON 으로 적는다(YAML 라이브러리를 쓰지 않으려고).
-export function agentFile(member, crew, h) {
+export function agentFile(member, team, h) {
   const job = h.jobs[member.job];
-  const head = [`name: ${member.id}`, `description: ${JSON.stringify(`${member.name}(${job.label}, ${crew.name}). ${job.when}`)}`];
+  const head = [`name: ${member.id}`, `description: ${JSON.stringify(`${member.name}(${job.label}, ${team.name}). ${job.when}`)}`];
   if (job.model !== 'inherit') head.push(`model: ${job.model}`);
   if (job.mcp.length) head.push(`mcpServers: ${JSON.stringify(job.mcp.map((n) => ({ [n]: inlineConfig(h.servers[n].config) })))}`);
   if (job.skills.length) head.push(`skills: ${JSON.stringify(job.skills)}`);
-  return `---\n${head.join('\n')}\n---\n<!-- simple-harness 가 만든 파일입니다. harness/jobs/${member.job}.md 를 고치고 build 하세요 -->\n${job.body}\n`;
+  const source = `harness/jobs/${member.job}.md${team.rules ? ` 나 harness/teams/${team.id}.md` : ''}`;
+  const rules = team.rules ? `\n# 팀 규칙: ${team.name}\n${team.rules.body}\n` : '';
+  return `---\n${head.join('\n')}\n---\n<!-- simple-harness 가 만든 파일입니다. ${source} 를 고치고 build 하세요 -->\n${job.body}\n${rules}`;
 }
 
 export function coreWithRoutes(h) {
   const a = h.core.indexOf(START);
   const b = h.core.indexOf(END);
   if (a < 0 || b < a) throw new Error(`harness/core.md 에 ${START} 와 ${END} 가 있어야 합니다`);
-  const members = h.crews.flatMap((c) => c.members ?? []);
+  const members = h.teams.flatMap((t) => t.members ?? []);
   const cell = (s) => s.replaceAll('|', '\\|');
   // 같은 직업은 한 줄로 묶는다. 이 표는 모든 대화에 실리므로 줄 수가 곧 토큰이다.
   const rows = [...new Set(members.map((m) => m.job))].map((id) => {
@@ -101,7 +125,7 @@ export function coreWithRoutes(h) {
     const next = members.find((m) => m.job === job.next)?.id;
     return `| ${cell(job.when)} | ${cell(who)} | ${next ? next + (job.auto_next ? ' (자동)' : '') : '없음'} |`;
   });
-  if (!rows.length) rows.push('| 아직 크루원이 없습니다. 모두 직접 합니다 | 없음 | 없음 |');
+  if (!rows.length) rows.push('| 아직 팀원이 없습니다. 모두 직접 합니다 | 없음 | 없음 |');
   const table = ['| 이런 일 | 누구(에이전트) | 다음 |', '|---|---|---|', ...rows].join('\n');
   return `${h.core.slice(0, a)}${START}\n${table}\n${h.core.slice(b)}`;
 }

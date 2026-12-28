@@ -38,13 +38,13 @@ const pass = (r) => assert.ok(r.ok, r.out);
 test('빈 HOME: 설치 → 목록 대조 → 다시 설치해도 같음 → 삭제하면 빈 HOME', (t) => {
   const x = setup(t);
   pass(x.run('install'));
-  const members = JSON.parse(fs.readFileSync(path.join(x.repo, 'harness/crews.json'), 'utf8')).crews.flatMap((c) => c.members);
+  const members = JSON.parse(fs.readFileSync(path.join(x.repo, 'harness/teams.json'), 'utf8')).teams.flatMap((c) => c.members);
   assert.deepEqual(fs.readdirSync(path.join(x.claude, 'agents')).sort(), members.map((m) => `${m.id}.md`).sort());
   assert.deepEqual(fs.readdirSync(path.join(x.claude, 'skills')).sort(), fs.readdirSync(path.join(SRC, 'skills')).filter((n) => n !== '.DS_Store').sort());
   const onDisk = Object.entries(snap(x.claude)).filter(([, v]) => v !== 'dir').map(([k]) => path.join(x.claude, k));
   assert.deepEqual(onDisk.filter((f) => f !== x.md && !f.startsWith(path.join(x.claude, 'simple-harness'))).sort(), x.manifest().files.sort());
   assert.equal(fs.readFileSync(x.md, 'utf8'), `@${x.repo.replaceAll('\\', '/').replaceAll(' ', '\\ ')}/harness/core.md\n`);
-  assert.doesNotMatch(fs.readFileSync(path.join(x.claude, 'skills/crew-builder/SKILL.md'), 'utf8'), /\{\{/);
+  assert.doesNotMatch(fs.readFileSync(path.join(x.claude, 'skills/team-builder/SKILL.md'), 'utf8'), /\{\{/);
   const first = snap(x.home);
   pass(x.run('install'));
   assert.deepEqual(snap(x.home), first);
@@ -89,7 +89,7 @@ test('원래 import 줄을 직접 써 둔 CLAUDE.md 는 삭제해도 그대로',
   assert.equal(fs.readFileSync(x.md, 'utf8'), line);
 });
 
-for (const rel of ['agents/qa-1.md', 'skills/crew-builder/SKILL.md', 'skills/harness-view/other.txt']) {
+for (const rel of ['agents/qa-1.md', 'skills/team-builder/SKILL.md', 'skills/harness-view/other.txt']) {
   test(`같은 이름이 이미 있으면 아무것도 바꾸지 않고 멈춤: ${rel}`, (t) => {
     const x = setup(t);
     x.put(`.claude/${rel}`, 'mine');
@@ -101,11 +101,11 @@ for (const rel of ['agents/qa-1.md', 'skills/crew-builder/SKILL.md', 'skills/har
   });
 }
 
-test('설치 뒤 더한 크루원의 이름이 사용자 파일과 겹치면 build 가 멈추고 그 파일은 그대로', (t) => {
+test('설치 뒤 더한 팀원의 이름이 사용자 파일과 겹치면 build 가 멈추고 그 파일은 그대로', (t) => {
   const x = setup(t);
   pass(x.run('install'));
   x.put('.claude/agents/qa-2.md', 'mine');
-  x.edit('crews.json', (s) => s.replace('"qa-1"', '"qa-2"'));
+  x.edit('teams.json', (s) => s.replace('"qa-1"', '"qa-2"'));
   const before = snap(x.home);
   assert.equal(x.run('build').ok, false);
   assert.deepEqual(snap(x.home), before);
@@ -178,12 +178,12 @@ test('링크로 둔 CLAUDE.md 는 링크가 그대로 남는다', { skip: proces
   assert.equal(fs.readFileSync(real, 'utf8'), 'a\n');
 });
 
-test('build: 크루원 · 스킬을 빼고 더한 것이 설치에 반영되고, 설치 전이면 .claude 를 만들지 않음', (t) => {
+test('build: 팀원 · 스킬을 빼고 더한 것이 설치에 반영되고, 설치 전이면 .claude 를 만들지 않음', (t) => {
   const x = setup(t);
   assert.match(x.run('build').out, /아직 설치 전/);
   assert.deepEqual(snap(x.home), {});
   pass(x.run('install'));
-  x.edit('crews.json', () => JSON.stringify({ crews: [{ id: 'dev', name: '개발', members: [{ id: 'dev-9', name: '가', job: 'developer' }] }] }));
+  x.edit('teams.json', () => JSON.stringify({ teams: [{ id: 'dev', name: '개발', members: [{ id: 'dev-9', name: '가', job: 'developer' }] }] }));
   x.edit('jobs/developer.md', (s) => s.replace(/^mcp:.*$/m, 'mcp: [playwright, notion]').replace(/^skills:.*$/m, 'skills: [my-skill, nope]'));
   fs.mkdirSync(path.join(x.repo, 'skills/my-skill'));
   fs.writeFileSync(path.join(x.repo, 'skills/my-skill/SKILL.md'), 's');
@@ -215,7 +215,7 @@ test('키가 필요한 MCP: env 는 에이전트 파일에서 빼고(환경 변�
   assert.deepEqual(servers('developer-1')[0].context7.headers, { Authorization: 'Bearer ${API_KEY}' });
 });
 
-test('core.md 의 표: 자동은 (자동), 권하기는 id 만, 크루가 없어도 됨, 표 밖은 그대로', (t) => {
+test('core.md 의 표: 자동은 (자동), 권하기는 id 만, 팀이 없어도 됨, 표 밖은 그대로', (t) => {
   const x = setup(t);
   const core = () => fs.readFileSync(path.join(x.repo, 'harness/core.md'), 'utf8');
   const outside = (s) => s.replace(/<!-- routes:start -->[\s\S]*<!-- routes:end -->/, '');
@@ -225,18 +225,18 @@ test('core.md 의 표: 자동은 (자동), 권하기는 id 만, 크루가 없어
   assert.match(core(), /\| curator-1\(새롬\) \| community-1 \|/);
   assert.equal(outside(core()), before);
   assert.ok(core().trimEnd().split('\n').length <= 40);
-  x.edit('crews.json', () => '{ "crews": [] }');
+  x.edit('teams.json', () => '{ "teams": [] }');
   pass(x.run('install'));
-  assert.match(core(), /아직 크루원이 없습니다/);
+  assert.match(core(), /아직 팀원이 없습니다/);
   assert.equal(outside(core()), before);
 });
 
 test('잘못 적은 구성은 어디인지 알리고 아무것도 바꾸지 않음', (t) => {
   const cases = [
-    ['crews.json', (s) => s.replace('"qa-1"', '"../../evil"'), /영문 소문자/],
-    ['crews.json', (s) => s.replace('"qa-1"', '"cs-1"'), /겹칩니다: cs-1/],
-    ['crews.json', (s) => s.replace('"job": "qa"', '"job": "none"'), /직업 파일이 없습니다: none/],
-    ['crews.json', (s) => s.slice(1), /crews\.json/],
+    ['teams.json', (s) => s.replace('"qa-1"', '"../../evil"'), /영문 소문자/],
+    ['teams.json', (s) => s.replace('"qa-1"', '"cs-1"'), /겹칩니다: cs-1/],
+    ['teams.json', (s) => s.replace('"job": "qa"', '"job": "none"'), /직업 파일이 없습니다: none/],
+    ['teams.json', (s) => s.slice(1), /teams\.json/],
     ['jobs/qa.md', (s) => s.replace(/^mcp:.*$/m, 'mcp: [ghost]'), /qa\.md: .*ghost/],
     ['jobs/qa.md', (s) => s.replace(/^model:.*$/m, 'model: gpt'), /qa\.md: model/],
     ['jobs/qa.md', (s) => s.replace(/^when:.*\n/m, ''), /qa\.md: label 과 when/],
@@ -262,24 +262,86 @@ test('직업 설정 읽기: 뒤 설명은 떼고 해시태그와 콜론은 남�
   assert.deepEqual(job, { when: '글과 #해시태그: 쓸 때', next: '없음', mcp: ['a', 'b'], skills: [], auto_next: false, body: '## 담당 업무' });
 });
 
-test('견본: 비운 뒤 crews.sample.json 을 그대로 옮기면 5개 크루 10명이 설치되고, auto_next 는 boolean', (t) => {
+test('견본: 비운 뒤 teams.sample.json 을 그대로 옮기면 5개 팀 10명이 설치되고, auto_next 는 boolean', (t) => {
   const x = setup(t);
-  x.edit('crews.json', () => '{ "crews": [] }');
+  x.edit('teams.json', () => '{ "teams": [] }');
   pass(x.run('install'));
-  fs.copyFileSync(path.join(x.repo, 'harness/crews.sample.json'), path.join(x.repo, 'harness/crews.json'));
+  fs.copyFileSync(path.join(x.repo, 'harness/teams.sample.json'), path.join(x.repo, 'harness/teams.json'));
   pass(x.run('build'));
   assert.equal(fs.readdirSync(path.join(x.claude, 'agents')).length, 10);
   const h = readHarness(x.repo);
-  assert.equal(h.crews.length, 5);
+  assert.equal(h.teams.length, 5);
   assert.equal(h.jobs.developer.auto_next, true);
   assert.equal(h.jobs.curator.auto_next, false);
+});
+
+test('팀 규칙: 그 팀의 팀원에게만 직업 규칙서 뒤에 붙고, 지우면 붙기 전과 바이트까지 같음', (t) => {
+  const x = setup(t);
+  const agent = (id) => fs.readFileSync(path.join(x.claude, `agents/${id}.md`), 'utf8');
+  const file = path.join(x.repo, 'harness/teams/development.md');
+  fs.rmSync(path.join(x.repo, 'harness/teams'), { recursive: true });
+  pass(x.run('install'));
+  const { jobs, teams } = readHarness(x.repo);
+  assert.ok(teams.every((team) => team.rules === null));
+  assert.equal(agent('cs-1'), `---\nname: cs-1\ndescription: "보람(CS 담당, 운영). ${jobs.cs.when}"\nmodel: sonnet\n---\n<!-- simple-harness 가 만든 파일입니다. harness/jobs/cs.md 를 고치고 build 하세요 -->\n${jobs.cs.body}\n`);
+  const before = snap(path.join(x.claude, 'agents'));
+  fs.mkdirSync(path.dirname(file));
+  for (const empty of ['', '\n \n']) {
+    fs.writeFileSync(file, empty);
+    pass(x.run('build'));
+    assert.deepEqual(snap(path.join(x.claude, 'agents')), before);
+  }
+  fs.writeFileSync(file, '\uFEFF- 제목 없는 항목\r\n\r\n## 말투\r\n1. 존댓말\r\n   이어지는 줄\r\n- 짧게\r\n');
+  pass(x.run('build'));
+  const body = '- 제목 없는 항목\n\n## 말투\n1. 존댓말\n   이어지는 줄\n- 짧게';
+  assert.deepEqual(readHarness(x.repo).teams.find((team) => team.id === 'development').rules, { lines: 6, body,
+    sections: [{ title: '', items: ['제목 없는 항목'] }, { title: '말투', items: ['존댓말\n이어지는 줄', '짧게'] }] });
+  for (const id of ['developer-1', 'qa-1']) assert.ok(agent(id).endsWith(`${jobs[id.slice(0, -2)].body}\n\n# 팀 규칙: 개발\n${body}\n`));
+  assert.match(agent('qa-1'), /harness\/jobs\/qa\.md 나 harness\/teams\/development\.md 를 고치고/);
+  const changed = snap(path.join(x.claude, 'agents'));
+  assert.deepEqual(Object.keys(before).filter((f) => before[f] !== changed[f]), ['developer-1.md', 'qa-1.md']);
+  fs.rmSync(file);
+  pass(x.run('build'));
+  assert.deepEqual(snap(path.join(x.claude, 'agents')), before);
+});
+
+test('줄 수 상한: 공통 40 · 직업 60 · 팀 30줄까지는 조용하고, 넘으면 알리되 설치는 됨', (t) => {
+  const x = setup(t);
+  const list = (n) => Array.from({ length: n }, (_, i) => `- ${i}\n`).join('');
+  const team = (n) => fs.writeFileSync(path.join(x.repo, 'harness/teams/marketing.md'), list(n));
+  const job = (n) => x.edit('jobs/qa.md', (s) => s.replace(/(\n---\n)[\s\S]*$/, `$1${list(n)}`));
+  assert.deepEqual(readHarness(x.repo).limits, { core: 40, job: 60, team: 30 });
+  team(30);
+  job(60);
+  const quiet = x.run('install');
+  pass(quiet);
+  assert.doesNotMatch(quiet.out, /알림: .*줄입니다/);
+  team(31);
+  job(61);
+  x.edit('core.md', (s) => s + list(20));
+  const loud = x.run('build');
+  pass(loud);
+  for (const re of [/teams\/marketing\.md 가 31줄/, /jobs\/qa\.md 가 61줄/, /core\.md 가 \d+줄/]) assert.match(loud.out, re);
+});
+
+test('견본 팀 규칙: 다섯 팀 모두 있고 10줄 안팎, 팀을 뺐다가 다시 넣으면 규칙도 돌아옴', (t) => {
+  const x = setup(t);
+  pass(x.run('install'));
+  const first = snap(path.join(x.claude, 'agents'));
+  for (const team of readHarness(x.repo).teams) assert.ok(team.rules.lines >= 5 && team.rules.lines <= 10, team.id);
+  x.edit('teams.json', () => '{ "teams": [] }');
+  pass(x.run('build'));
+  assert.deepEqual(fs.readdirSync(path.join(x.repo, 'harness/teams')).length, 5);
+  fs.copyFileSync(path.join(x.repo, 'harness/teams.sample.json'), path.join(x.repo, 'harness/teams.json'));
+  pass(x.run('build'));
+  assert.deepEqual(snap(path.join(x.claude, 'agents')), first);
 });
 
 test('CRLF 로 받은 레포에서도 같은 결과', (t) => {
   const x = setup(t);
   pass(x.run('install'));
   const agents = snap(path.join(x.claude, 'agents'));
-  for (const f of ['core.md', 'crews.json', ...fs.readdirSync(path.join(x.repo, 'harness/jobs')).map((n) => `jobs/${n}`)]) x.edit(f, (s) => s.replaceAll('\n', '\r\n'));
+  for (const f of ['core.md', 'teams.json', ...fs.readdirSync(path.join(x.repo, 'harness/jobs')).map((n) => `jobs/${n}`), ...fs.readdirSync(path.join(x.repo, 'harness/teams')).map((n) => `teams/${n}`)]) x.edit(f, (s) => s.replaceAll('\n', '\r\n'));
   pass(x.run('build'));
   assert.deepEqual(snap(path.join(x.claude, 'agents')), agents);
 });

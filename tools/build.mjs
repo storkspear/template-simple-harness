@@ -4,7 +4,7 @@ import { sync } from './lib/files.mjs';
 try {
   const r = sync();
   for (const n of r.notes) console.log(`알림: ${n}`);
-  console.log(r.installed ? `맞췄습니다: 크루원 ${r.agents}명 (${r.claude})` : 'core.md 의 표만 고쳤습니다. 아직 설치 전입니다: node tools/install.mjs');
+  console.log(r.installed ? `맞췄습니다: 팀원 ${r.agents}명 (${r.claude})` : 'core.md 의 표만 고쳤습니다. 아직 설치 전입니다: node tools/install.mjs');
 } catch (e) {
   console.error(`멈춤: ${e.message}`);
   process.exitCode = 1;

@@ -1,5 +1,5 @@
 {
-  "crews": [
+  "teams": [
     { "id": "marketing", "name": "마케팅", "members": [
       { "id": "ad-video-1", "name": "가람", "job": "ad-video" },
       { "id": "sns-writer-1", "name": "하나", "job": "sns-writer" }

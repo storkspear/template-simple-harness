@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { REPO, readHarness, agentFile, coreWithRoutes } from './harness.mjs';
+import { REPO, readHarness, agentFile, coreWithRoutes, lineCount } from './harness.mjs';
 
 export function places() {
   const claude = path.resolve(process.env.SIMPLE_HARNESS_HOME || os.homedir(), '.claude');
@@ -33,7 +33,7 @@ export function readManifest(P = places()) {
 // 설치되어야 할 파일 전부: 경로 → 내용
 function wanted(P, h) {
   const out = new Map();
-  for (const crew of h.crews) for (const m of crew.members ?? []) out.set(path.join(P.agents, `${m.id}.md`), { data: agentFile(m, crew, h) });
+  for (const team of h.teams) for (const m of team.members ?? []) out.set(path.join(P.agents, `${m.id}.md`), { data: agentFile(m, team, h) });
   const src = path.join(REPO, 'skills');
   for (const file of exists(src) ? walk(src) : []) {
     let data = fs.readFileSync(file);
@@ -91,12 +91,14 @@ export function sync({ install = false } = {}) {
   const old = readManifest(P);
   const core = coreWithRoutes(h);
   const notes = [];
-  const lines = core.trimEnd().split('\n').length;
-  if (lines > 40) notes.push(`core.md 가 ${lines}줄입니다. 모든 대화에 실리니 40줄 아래로 줄이면 토큰이 덜 듭니다`);
+  const tooLong = (file, lines, max, when) => { if (lines > max) notes.push(`${file} 가 ${lines}줄입니다. ${when} 실리니 ${max}줄 아래로 줄이면 토큰이 덜 듭니다`); };
+  tooLong('core.md', lineCount(core), h.limits.core, '모든 대화에');
+  for (const [id, job] of Object.entries(h.jobs)) tooLong(`jobs/${id}.md`, lineCount(job.body), h.limits.job, '부를 때마다');
+  for (const t of h.teams) if (t.rules) tooLong(`teams/${t.id}.md`, t.rules.lines, h.limits.team, '팀원을 부를 때마다');
 
   const files = old || install ? wanted(P, h) : new Map();
   const clash = conflicts(P, files.keys(), new Set(old?.files));
-  if (clash.length) throw new Error(`같은 이름이 이미 있어 멈췄습니다. 아무것도 바꾸지 않았습니다.\n${clash.join('\n')}\n크루원이면 harness/crews.json 의 id 를, 스킬이면 있던 폴더의 이름을 바꾼 뒤 다시 하세요`);
+  if (clash.length) throw new Error(`같은 이름이 이미 있어 멈췄습니다. 아무것도 바꾸지 않았습니다.\n${clash.join('\n')}\n팀원이면 harness/teams.json 의 id 를, 스킬이면 있던 폴더의 이름을 바꾼 뒤 다시 하세요`);
   for (const [id, job] of Object.entries(h.jobs)) for (const s of job.skills) {
     if (!files.has(path.join(P.skills, s, 'SKILL.md')) && !exists(path.join(P.skills, s, 'SKILL.md'))) notes.push(`${id} 의 스킬 ${s} 을(를) 찾지 못했습니다`);
   }
@@ -134,7 +136,7 @@ export function sync({ install = false } = {}) {
     save(m.files);
     writeSafely(P.claudeMd, Buffer.from(addLine(readRaw(P.claudeMd), line), 'latin1'));
   }
-  return { installed: true, agents: h.crews.flatMap((c) => c.members ?? []).length, notes, claude: P.claude };
+  return { installed: true, agents: h.teams.flatMap((t) => t.members ?? []).length, notes, claude: P.claude };
 }
 
 export function uninstall() {
