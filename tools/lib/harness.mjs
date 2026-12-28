@@ -7,7 +7,7 @@ export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const MODELS = ['sonnet', 'haiku', 'opus', 'inherit'];
 export const LIMITS = { core: 40, job: 60, team: 30, preload: 150 }; // 줄 수. 부를 때마다 읽히는 글이라 줄 수가 곧 토큰이다
-export const HARNESS_SKILLS = ['team-builder', 'harness-view']; // 팀과 상관없이 늘 설치한다
+export const HARNESS_SKILLS = ['team-builder', 'harness-view', 'report']; // 팀과 상관없이 늘 설치한다
 const START = '<!-- routes:start -->';
 const END = '<!-- routes:end -->';
 

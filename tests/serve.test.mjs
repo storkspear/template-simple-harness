@@ -111,11 +111,12 @@ test('요청마다 새로 읽음: 팀을 비우거나 설치하면 다음 요청
 test('스킬 본문: 레포의 것은 앞 설정을 뗀 본문, 레포에 없으면 null, skills/ 밖은 읽지 않음', async (t) => {
   const x = await setup(t);
   const { harnessSkills } = await x.api();
-  assert.deepEqual(harnessSkills.map((s) => s.name), ['team-builder', 'harness-view']);
+  assert.deepEqual(harnessSkills.map((s) => s.name), ['team-builder', 'harness-view', 'report']);
   for (const s of harnessSkills) {
-    assert.match(s.body, /^하네스 폴더: /);
     assert.ok(s.description.length > 10);
     assert.doesNotMatch(s.body, /\{\{|^description:/m);
+    if (s.name === 'report') continue; // 하네스 폴더를 고치거나 읽지 않는다
+    assert.match(s.body, /^하네스 폴더: /);
     assert.ok(s.body.includes(x.repo.replaceAll('\\', '/')), s.name);
   }
   fs.mkdirSync(path.join(x.repo, 'skills', 'mine'));

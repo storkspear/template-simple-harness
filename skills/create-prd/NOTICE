@@ -6,3 +6,4 @@ commit: 9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef
 
 template-simple-harness 에 넣으면서 고친 곳:
 - SKILL.md: 함께 들어 있지 않은 스킬(value-proposition)을 가리키는 문장을 지움
+- SKILL.md: 저장 형식을 마크다운에서 report 스킬의 HTML 템플릿으로 바꿈

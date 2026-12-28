@@ -19,7 +19,7 @@ const mine = (x, name, body, description = '') => {
   fs.writeFileSync(path.join(x.repo, 'skills', name, 'SKILL.md'), `---\nname: ${name}\n${description && `description: ${description}\n`}---\n${body}`);
 };
 
-test('고르기: 지금 팀의 직업이 쓰는 스킬과 하네스 스킬 둘만 설치하고, 팀이 없으면 둘만', (t) => {
+test('고르기: 지금 팀의 직업이 쓰는 스킬과 하네스 스킬 셋만 설치하고, 팀이 없으면 셋만', (t) => {
   for (const [teams, want] of [[[], []], [['community'], []], [['marketing'], ['humanizer', 'hyperframes']], [['channel', 'operations'], ['analyze', 'draft-response', 'process-doc']], [['development'], ['create-prd', 'frontend-design', 'systematic-debugging', 'ui-ux-pro-max']]]) {
     const x = setup(t);
     only(x, ...teams);
@@ -41,7 +41,7 @@ test('내리기: 쓰는 직업이 없어진 스킬은 다음 build 에서 하위
   assert.ok(fs.existsSync(path.join(x.claude, 'skills/ui-ux-pro-max/data/stacks/react.csv')));
   only(x, 'marketing');
   pass(x.run('build'));
-  assert.deepEqual(installed(x), ['harness-view', 'humanizer', 'hyperframes', 'my-own', 'team-builder']);
+  assert.deepEqual(installed(x), ['harness-view', 'humanizer', 'hyperframes', 'my-own', 'report', 'team-builder']);
   assert.ok(x.manifest().files.every((f) => fs.existsSync(f)));
   assert.ok(!JSON.stringify(x.manifest()).includes('ui-ux-pro-max'));
   // 팀은 그대로 두고 직업에서 빼도 내려가고, 다른 직업이 아직 쓰면 남는다
@@ -51,7 +51,7 @@ test('내리기: 쓰는 직업이 없어진 스킬은 다음 build 에서 하위
   assert.ok(installed(x).includes('humanizer'));
   fields(x, 'ad-video', '', '');
   pass(x.run('build'));
-  assert.deepEqual(installed(x), ['harness-view', 'my-own', 'team-builder']);
+  assert.deepEqual(installed(x), ['harness-view', 'my-own', 'report', 'team-builder']);
   only(x, 'development');
   pass(x.run('build'));
   assert.ok(installed(x).includes('ui-ux-pro-max'));
