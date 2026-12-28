@@ -43,7 +43,7 @@ export function panel(model, selected, wanted) {
   const core = !m && !idle && !team;
   const mcp = m ? model.catalog.filter((s) => m.mcp.some((v) => v.name === s.name)) : idle ? model.idle : [];
   const skills = m ? m.skills : core ? model.harnessSkills : [];
-  const books = { rules: m ? m.sections : core ? model.coreSections : [], team: team?.sections ?? [] };
+  const books = { rules: m ? m.sections : core ? model.coreSections : [], team: (team?.sections ?? []).map((s) => ({ ...s, count: 0 })) };
   const lists = {
     mcp: mcp.map((s) => [s.name, s.label, s.use]),
     skill: skills.map((s) => [s.name, s.name, s.body === null ? OUTSIDE : s.description]),
@@ -60,7 +60,7 @@ export function panel(model, selected, wanted) {
 
   const tabs = [
     (m || core) && ['rules', 'doc', m ? '규칙서' : '공통 규칙', ruleCount(books.rules)],
-    books.team.length && ['team', 'team', '팀 규칙', ruleCount(books.team)],
+    books.team.length && ['team', 'team', '팀 규칙'],
     mcp.length && [firstOf('mcp', mcp), 'plug', 'MCP', mcp.length],
     skills.length && [firstOf('skill', skills), 'skill', '스킬', skills.length],
   ].filter(Boolean);
@@ -79,7 +79,7 @@ export function panel(model, selected, wanted) {
     <header><h2>${esc(about[0])}</h2><p class="job">${esc(about[1])}</p>${m ? `<p class="when">${esc(m.when)}</p>` : ''}
       ${jumps.length ? `<div class="jump">${jumps.join('')}</div>` : ''}
       <button class="close" data-close aria-label="닫기" title="닫기">${icon('x')}</button></header>
-    <nav class="tabs" aria-label="볼 것">${tabs.map(([t, i, s, n]) => `<button class="tab" data-tab="${esc(t)}" aria-current="${kindOf(t) === group}">${icon(i)}${T(s)}<span class="n">${T(n)}</span></button>`).join('')}</nav>
+    <nav class="tabs" aria-label="볼 것">${tabs.map(([t, i, s, n]) => `<button class="tab" data-tab="${esc(t)}" aria-current="${kindOf(t) === group}">${icon(i)}${T(s)}${n === undefined ? '' : `<span class="n">${T(n)}</span>`}</button>`).join('')}</nav>
     <div class="text" tabindex="0" aria-label="${esc(about[0])}">
       ${long && name ? `<button class="to-list" data-tab="${group}" data-back><span class="back">${icon('arrow')}</span>${T(WORD[group])}<span class="n">${T(list.length)}</span></button>` : ''}
       ${list.length > 1 && !long ? `<div class="list k-${group}">${list.map(([n, s]) => `<button data-tab="${esc(`${group}:${n}`)}" aria-current="${n === name}">${T(s)}</button>`).join('')}</div>` : ''}

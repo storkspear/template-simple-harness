@@ -63,7 +63,7 @@ function detour([x1, y1], [x2, y2], isOpen) {
 const parts = (list, kind) => list.map((s, i) => ({ go: `${kind}:${i}`, label: s.title.replaceAll('`', '') || '개요', count: s.count }));
 const branchesOf = (m) => [
   { kind: 'rules', icon: 'doc', label: '규칙서', count: ruleCount(m.sections), go: 'rules', items: parts(m.sections, 'sec') },
-  { kind: 'team', icon: 'team', label: '팀 규칙', count: ruleCount(m.team.sections), go: 'team', items: parts(m.team.sections, 'tsec') },
+  { kind: 'team', icon: 'team', label: '팀 규칙', go: 'team', items: parts(m.team.sections, 'tsec').map((s) => ({ ...s, count: 0 })) },
   { kind: 'mcp', icon: 'plug', label: 'MCP', count: m.mcp.length, go: firstOf('mcp', m.mcp), items: m.mcp.map((s) => ({ go: `mcp:${s.name}`, label: s.label })) },
   { kind: 'skill', icon: 'skill', label: '스킬', count: m.skills.length, go: firstOf('skill', m.skills), items: m.skills.map((s) => ({ go: `skill:${s.name}`, label: s.name })) },
 ].filter((b) => b.items.length);
@@ -120,7 +120,7 @@ export function diagram(model, open) {
       wires.push(`<path class="bus on" d="${Math.abs(mid - stem) < 2 * r
         ? `${start}C${stem} ${turn} ${mid} ${turn} ${mid} ${turn + r}V${headY}`
         : `${start}Q${stem} ${turn} ${stem + s * r} ${turn}H${mid - s * r}Q${mid} ${turn} ${mid} ${turn + r}V${headY}`}"/>`);
-      nodes.push(`<button class="head k-${b.kind}" data-kind="${b.kind}" data-go="${esc(`${m.id}/${b.go}`)}" ${at(bx, headY, w)}>${icon(b.icon)}${T(b.label)}<span class="n">${T(b.count)}</span></button>`);
+      nodes.push(`<button class="head k-${b.kind}" data-kind="${b.kind}" data-go="${esc(`${m.id}/${b.go}`)}" ${at(bx, headY, w)}>${icon(b.icon)}${T(b.label)}${b.count ? `<span class="n">${T(b.count)}</span>` : ''}</button>`);
       const over = b.items.length > BRANCH_CAP;
       const shown = over ? b.items.slice(0, BRANCH_CAP) : b.items;
       shown.forEach((item, i) => {
@@ -165,7 +165,7 @@ export function diagram(model, open) {
     const h = TOP + rowY;
     frames.push(`<div class="frame" data-key="${team.key}" data-team="${team.key}" ${at(TEAM_X, top, TEAM_W, h)}><b>${T(team.name)}</b></div>`);
     if (team.sections.length) {
-      const says = `팀 규칙 ${ruleCount(team.sections)}`;
+      const says = '팀 규칙'; // 파일 하나라 개수를 적지 않는다
       const cx = Math.min(TEAM_X + 18 + textWidth(team.name, '600 13px') + 12, WIDTH - PAD - chipWidth(says));
       nodes.push(`<button class="chip team small" data-key="${team.key}:rules" data-go="${team.go}" data-team-rules="${team.key}" title="${esc(`${team.name} 팀 규칙`)}" ${at(cx, top + 7)}>${icon('team')}${T(says)}</button>`);
     }
