@@ -286,7 +286,7 @@ test('줄 수 상한: 공통 40 · 직업 60 · 팀 30줄까지는 조용하고,
   const list = (n) => Array.from({ length: n }, (_, i) => `- ${i}\n`).join('');
   const team = (n) => fs.writeFileSync(path.join(x.repo, 'harness/teams/marketing.md'), list(n));
   const job = (n) => x.edit('jobs/qa.md', (s) => s.replace(/(\n---\n)[\s\S]*$/, `$1${list(n)}`));
-  assert.deepEqual(readHarness(x.repo).limits, { core: 40, job: 60, team: 30, preload: 150 });
+  assert.deepEqual(readHarness(x.repo).limits, { core: 40, job: 60, team: 30, preload: 150, preloadChars: 3000 });
   team(30);
   job(60);
   const quiet = x.run('install');

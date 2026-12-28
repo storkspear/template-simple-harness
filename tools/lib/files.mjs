@@ -163,7 +163,7 @@ function plan(h, P, old, { install = false } = {}) {
     const skill = readSkill(h.skillsDir, s) ?? readSkill(P.skills, s);
     const lines = skill && lineCount(skill.body);
     if (!skill) notes.push(`${id} 의 스킬 ${s} 을(를) 찾지 못했습니다`);
-    else if (job.preload.includes(s) && lines > h.limits.preload) notes.push(`jobs/${id}.md 의 preload 에 적은 스킬 ${s} 의 본문이 ${lines}줄입니다(상한 ${h.limits.preload}줄). 부를 때마다 실리니 skills 로 옮기면 토큰이 덜 듭니다`);
+    else if (job.preload.includes(s) && (lines > h.limits.preload || skill.body.length > h.limits.preloadChars)) notes.push(`jobs/${id}.md 의 preload 에 적은 스킬 ${s} 의 본문이 ${lines}줄 ${skill.body.length}자입니다(상한 ${h.limits.preload}줄, ${h.limits.preloadChars}자). 부를 때마다 실리니 skills 로 옮기면 토큰이 덜 듭니다`);
   }
 
   const writes = new Map(core === h.core ? [] : [[path.join(REPO, 'harness', 'core.md'), { data: core }]]);

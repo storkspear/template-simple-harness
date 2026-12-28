@@ -67,11 +67,11 @@ Walk me through the process — describe it, paste existing docs, or just tell m
 
 ## If Connectors Available
 
-If **~~knowledge base** is connected:
+If a **knowledge base** is connected:
 - Search for existing process documentation to update rather than duplicate
 - Publish the completed SOP to your wiki
 
-If **~~project tracker** is connected:
+If a **project tracker** is connected:
 - Link the process to related projects and workflows
 - Create tasks for process improvement action items
 

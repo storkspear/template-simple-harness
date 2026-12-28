@@ -1,6 +1,6 @@
 ---
 name: create-prd
-description: "Create a lean, decision-ready Product Requirements Document with an 8-section template: summary, contacts, background, objective, market segments, value propositions (6-part JTBD template), solution, and release. Lean by default (about one to two pages), with a fuller spec on request. Use when writing a PRD, documenting product requirements, preparing a feature spec, or reviewing an existing PRD."
+description: Create a lean 8-section PRD (one to two pages, fuller on request). Use when writing a PRD, documenting product requirements, preparing a feature spec, or reviewing an existing PRD.
 ---
 
 # Create a Product Requirements Document
@@ -74,7 +74,7 @@ A first PRD is the shortest document that lets the team decide and start: about 
 
 5. **Use accessible language.** Write for a primary school graduate. Avoid jargon. Use clear, short sentences.
 
-6. **Save the output** as one HTML file made from the `report` skill's `plan.html` template: `PRD-[product-name].html`.
+6. **Save the output** as one HTML file made from the `harness-report` skill's `plan.html` template: `PRD-[product-name].html`.
 
 7. **Say what you left out.** In your reply, not in the document, add one short line listing what you skipped on purpose (for example: competitive analysis, detailed UX flows, rollout plan), so the user can ask you to expand any section.
 

@@ -71,7 +71,7 @@ test('API 모양: 정해 둔 키만, 값은 파일 그대로', async (t) => {
   assert.deepEqual(Object.keys(d), ['core', 'coreLines', 'limits', 'teams', 'mcpCatalog', 'harnessSkills', 'installed']);
   assert.equal(d.core, fs.readFileSync(path.join(x.repo, 'harness/core.md'), 'utf8'));
   assert.equal(d.installed, false);
-  assert.deepEqual(d.limits, { core: 40, job: 60, team: 30, preload: 150 });
+  assert.deepEqual(d.limits, { core: 40, job: 60, team: 30, preload: 150, preloadChars: 3000 });
   const teams = JSON.parse(fs.readFileSync(path.join(x.repo, 'harness/teams.json'), 'utf8')).teams;
   assert.deepEqual(d.teams.map((c) => [c.id, c.name, c.members.map((m) => [m.id, m.name, m.job])]), teams.map((c) => [c.id, c.name, c.members.map((m) => [m.id, m.name, m.job])]));
   const members = d.teams.flatMap((c) => c.members);
@@ -92,7 +92,7 @@ test('API 모양: 정해 둔 키만, 값은 파일 그대로', async (t) => {
   assert.match(dev.rules, /^## /);
   // 필요할 때 읽는 것과 미리 싣는 것을 나눠 낸다
   const names = (job) => { const m = members.find((v) => v.job === job); return [m.skills.map((s) => s.name), m.preload.map((s) => s.name)]; };
-  assert.deepEqual([names('designer'), names('planner'), names('qa')], [[['ui-ux-pro-max', 'frontend-design'], []], [[], ['create-prd']], [[], []]]);
+  assert.deepEqual([names('designer'), names('planner'), names('ops-sales'), names('qa')], [[['ui-ux-pro-max', 'frontend-design'], []], [['create-prd'], []], [[], ['process-doc']], [[], []]]);
   assert.equal(d.coreLines, coreLineCount(d.core)); // 팀원 표를 뺀 줄 수
   assert.ok(d.coreLines < d.core.trimEnd().split('\n').length);
   // 안 쓰는 MCP 까지 목록에 있고, 쓰는 팀원이 맞는다
@@ -116,11 +116,11 @@ test('요청마다 새로 읽음: 팀을 비우거나 설치하면 다음 요청
 test('스킬 본문: 레포의 것은 앞 설정을 뗀 본문, 레포에 없으면 null, skills/ 밖은 읽지 않음', async (t) => {
   const x = await setup(t);
   const { harnessSkills } = await x.api();
-  assert.deepEqual(harnessSkills.map((s) => s.name), ['team-builder', 'harness-view', 'report']);
+  assert.deepEqual(harnessSkills.map((s) => s.name), ['team-builder', 'harness-view', 'harness-report']);
   for (const s of harnessSkills) {
     assert.ok(s.description.length > 10 && s.label && s.use, s.name);
     assert.doesNotMatch(s.body, /\{\{|^description:/m);
-    if (s.name === 'report') continue; // 하네스 폴더를 고치거나 읽지 않는다
+    if (s.name === 'harness-report') continue; // 하네스 폴더를 고치거나 읽지 않는다
     assert.match(s.body, /^하네스 폴더: /);
     assert.ok(s.body.includes(x.repo.replaceAll('\\', '/')), s.name);
   }

@@ -41,7 +41,7 @@ test('내리기: 쓰는 직업이 없어진 스킬은 다음 build 에서 하위
   assert.ok(fs.existsSync(path.join(x.claude, 'skills/ui-ux-pro-max/data/stacks/react.csv')));
   only(x, 'marketing');
   pass(x.run('build'));
-  assert.deepEqual(installed(x), ['harness-view', 'humanizer', 'hyperframes', 'my-own', 'report', 'team-builder']);
+  assert.deepEqual(installed(x), ['harness-report', 'harness-view', 'humanizer', 'hyperframes', 'my-own', 'team-builder']);
   assert.ok(x.manifest().files.every((f) => fs.existsSync(f)));
   assert.ok(!JSON.stringify(x.manifest()).includes('ui-ux-pro-max'));
   // 팀은 그대로 두고 직업에서 빼도 내려가고, 다른 직업이 아직 쓰면 남는다
@@ -51,13 +51,31 @@ test('내리기: 쓰는 직업이 없어진 스킬은 다음 build 에서 하위
   assert.ok(installed(x).includes('humanizer'));
   fields(x, 'ad-video', '', '');
   pass(x.run('build'));
-  assert.deepEqual(installed(x), ['harness-view', 'my-own', 'report', 'team-builder']);
+  assert.deepEqual(installed(x), ['harness-report', 'harness-view', 'my-own', 'team-builder']);
   only(x, 'development');
   pass(x.run('build'));
   assert.ok(installed(x).includes('ui-ux-pro-max'));
   assert.deepEqual(snap(path.join(x.repo, 'skills')), repo);
   pass(x.run('uninstall'));
   assert.deepEqual(snap(x.home), before);
+});
+
+test('하네스 스킬의 이름이 바뀌면 다음 build 에서 옛 폴더가 내려가고 새 폴더가 올라감', (t) => {
+  const x = setup(t);
+  const lib = path.join(x.repo, 'tools/lib/harness.mjs');
+  const now = fs.readFileSync(lib, 'utf8');
+  const [to, from] = ['harness-report', 'old-name'].map((n) => path.join(x.repo, 'skills', n));
+  fs.renameSync(to, from);
+  fs.writeFileSync(lib, now.replace("'harness-report'", "'old-name'"));
+  pass(x.run('install'));
+  assert.ok(installed(x).includes('old-name') && !installed(x).includes('harness-report'));
+  fs.renameSync(from, to);
+  fs.writeFileSync(lib, now);
+  pass(x.run('build'));
+  assert.ok(!installed(x).includes('old-name'));
+  assert.deepEqual(snap(path.join(x.claude, 'skills/harness-report')), snap(to));
+  pass(x.run('uninstall'));
+  assert.deepEqual(snap(x.home), {});
 });
 
 test('같은 이름의 스킬 폴더를 사용자가 갖고 있으면 멈추되, 그 스킬을 쓰는 팀이 없으면 설치됨', (t) => {
@@ -97,14 +115,12 @@ test('두 칸의 build 결과: preload 는 frontmatter 의 skills, skills 는 �
   assert.ok(qa.endsWith(`${jobs.qa.body}\n\n필요할 때 쓸 스킬: plain\n필요할 때 쓸 스킬: systematic-debugging - ${catalog['systematic-debugging'].use}\n\n# 팀 규칙: 개발\n${rules}\n`), qa);
   assert.ok(['analyze', 'weekly', 'plain'].every((s) => installed(x).includes(s)));
   // 필요할 때 읽는 스킬은 frontmatter 에 없어야 본문이 실리지 않는다
-  for (const id of ['ad-video-1', 'designer-1', 'cs-1', 'sns-writer-1', 'developer-1']) {
+  for (const id of ['ad-video-1', 'designer-1', 'cs-1', 'sns-writer-1', 'developer-1', 'planner-1', 'analyst-1']) {
     assert.doesNotMatch(agent(x, id), /^skills:/m, id);
     assert.match(agent(x, id), /^필요할 때 쓸 스킬: \S+ - .+때$/m, id);
   }
-  for (const [id, name] of [['planner-1', 'create-prd'], ['analyst-1', 'analyze'], ['ops-sales-1', 'process-doc']]) {
-    assert.match(agent(x, id), new RegExp(`^skills: \\["${name}"\\]$`, 'm'));
-    assert.doesNotMatch(agent(x, id), /필요할 때 쓸 스킬/);
-  }
+  assert.match(agent(x, 'ops-sales-1'), /^skills: \["process-doc"\]$/m);
+  assert.doesNotMatch(agent(x, 'ops-sales-1'), /필요할 때 쓸 스킬/);
   assert.doesNotMatch(agent(x, 'comments-1'), /^skills:|필요할 때 쓸 스킬/m);
   // 목록에 없는 스킬은 SKILL.md 의 설명을 쓴다
   fields(x, 'qa', 'weekly', '');
@@ -128,7 +144,7 @@ test('preload 칸이 없는 직업 파일도 그대로 되고, 목록이 아니�
   assert.deepEqual(snap(x.root), before);
 });
 
-test('점검: 미리 싣는 스킬의 본문이 150줄을 넘으면 알리고, 필요할 때 읽는 스킬은 길어도 조용함', (t) => {
+test('점검: 미리 싣는 스킬의 본문이 150줄이나 3,000자를 넘으면 알리고, 필요할 때 읽는 스킬은 길어도 조용함', (t) => {
   const x = setup(t);
   const quiet = x.run('install');
   pass(quiet);
@@ -139,7 +155,12 @@ test('점검: 미리 싣는 스킬의 본문이 150줄을 넘으면 알리고, �
   mine(x, 'long', '- 줄\n'.repeat(151));
   const loud = x.run('build');
   pass(loud);
-  assert.match(loud.out, /알림: jobs\/qa\.md 의 preload 에 적은 스킬 long 의 본문이 151줄입니다\(상한 150줄\)\. 부를 때마다 실리니 skills 로 옮기면 토큰이 덜 듭니다/);
+  assert.match(loud.out, /알림: jobs\/qa\.md 의 preload 에 적은 스킬 long 의 본문이 151줄 603자입니다\(상한 150줄, 3000자\)\. 부를 때마다 실리니 skills 로 옮기면 토큰이 덜 듭니다/);
+  // 줄은 적고 한 줄이 긴 스킬
+  mine(x, 'long', '가'.repeat(3000));
+  assert.doesNotMatch(x.run('build').out, /알림/);
+  mine(x, 'long', '가'.repeat(3001));
+  assert.match(x.run('build').out, /스킬 long 의 본문이 1줄 3001자입니다\(상한 150줄, 3000자\)/);
   fields(x, 'qa', 'long', '');
   assert.doesNotMatch(x.run('build').out, /알림/);
   // 레포에 없고 사용자의 .claude 에만 있는 스킬도 센다
@@ -183,12 +204,13 @@ test('가져온 스킬: 라이선스 전문과 출처가 있고, 폴더 밖을 �
     const [repo, sub] = catalog[name].source.split('/tree/main/');
     const [, commit] = /^commit: ([0-9a-f]{40})$/m.exec(notice);
     assert.ok(notice.includes(`출처: ${repo}/tree/${commit}/${sub}\n`), name);
-    assert.ok(readSkill(dir, name).description, name);
+    const { description } = readSkill(dir, name);
+    assert.ok(description && description.length <= 300, `${name}: ${description.length}자`); // 모든 대화에 실린다
     for (const f of files(at)) {
       assert.doesNotMatch(path.relative(at, f), /(^|[\\/])(tests?|__pycache__)[\\/]|\.test\./, f);
       if (!f.endsWith('.md')) continue;
       const text = fs.readFileSync(f, 'utf8');
-      assert.doesNotMatch(text, /CONNECTORS\.md|superpowers:/, f);
+      assert.doesNotMatch(text, /CONNECTORS\.md|superpowers:|~~[a-z]/i, f);
       for (const [, link] of text.replace(/```[\s\S]*?```/g, '').matchAll(/\]\((?!https?:|#|mailto:)([^)\s#]+)/g)) {
         const to = path.resolve(path.dirname(f), decodeURI(link));
         assert.ok(to.startsWith(at + path.sep) && fs.existsSync(to), `${f}: ${link}`);

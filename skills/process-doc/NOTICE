@@ -6,5 +6,6 @@ commit: cda82fc853026cda5cfac488ea6d931cf5c89859
 
 template-simple-harness 에 넣으면서 고친 곳:
 - SKILL.md: 폴더 밖의 CONNECTORS.md 를 가리키는 줄을 지움
+- SKILL.md: 그 파일이 뜻을 설명하던 표기 2곳(~~knowledge base, ~~project tracker)을 평범한 낱말로 바꿈
 - SKILL.md: 고쳤다는 표시 한 줄을 더함
 - LICENSE: 원본의 이 폴더에는 없어 같은 레포의 data/LICENSE(같은 라이선스 전문)를 넣음

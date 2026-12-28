@@ -1,4 +1,4 @@
-// report 스킬: 늘 설치됨, core.md 의 한 줄, 템플릿이 파일 하나로 열리고 스타일이 서로 같은지. 실행: node --test
+// harness-report 스킬: 늘 설치됨, core.md 의 한 줄, 템플릿이 파일 하나로 열리고 스타일이 서로 같은지. 실행: node --test
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -6,18 +6,18 @@ import path from 'node:path';
 import { SRC, pass, setup, snap } from './setup.mjs';
 import { LIMITS, coreLineCount, readHarness, readSkill } from '../tools/lib/harness.mjs';
 
-const at = path.join(SRC, 'skills/report/templates');
+const at = path.join(SRC, 'skills/harness-report/templates');
 const names = ['compare.html', 'components.html', 'plan.html', 'research.html'];
 const html = Object.fromEntries(names.map((n) => [n, fs.readFileSync(path.join(at, n), 'utf8')]));
 const styleOf = (text) => /<style>\n([\s\S]*?)\n<\/style>/.exec(text)[1];
-const skill = readSkill(path.join(SRC, 'skills'), 'report');
+const skill = readSkill(path.join(SRC, 'skills'), 'harness-report');
 
 test('팀이 하나도 없어도 템플릿까지 설치되고, 팀을 바꿔도 남고, 삭제하면 원래와 같음', (t) => {
   const x = setup(t);
   x.edit('teams.json', () => '{ "teams": [] }');
   pass(x.run('install'));
-  const want = snap(path.join(SRC, 'skills/report'));
-  const there = path.join(x.claude, 'skills/report');
+  const want = snap(path.join(SRC, 'skills/harness-report'));
+  const there = path.join(x.claude, 'skills/harness-report');
   assert.deepEqual(snap(there), want);
   fs.copyFileSync(path.join(x.repo, 'harness/teams.sample.json'), path.join(x.repo, 'harness/teams.json'));
   pass(x.run('build'));
@@ -26,9 +26,9 @@ test('팀이 하나도 없어도 템플릿까지 설치되고, 팀을 바꿔도 
   assert.deepEqual(snap(x.home), {});
 });
 
-test('core.md 에 report 한 줄이 있고 상한 안이며, 기획자의 파일 형식도 같음', () => {
+test('core.md 에 harness-report 한 줄이 있고 상한 안이며, 기획자의 파일 형식도 같음', () => {
   const { core, jobs } = readHarness(SRC);
-  assert.equal(core.split('\n').filter((l) => /^- .*report 스킬.*HTML 파일 하나.*경로/.test(l)).length, 1);
+  assert.equal(core.split('\n').filter((l) => /^- .*harness-report 스킬.*HTML 파일 하나.*경로/.test(l)).length, 1);
   assert.ok(coreLineCount(core) <= LIMITS.core);
   assert.match(jobs.planner.body, /PRD-<이름>\.html/);
   assert.doesNotMatch(jobs.planner.body + readSkill(path.join(SRC, 'skills'), 'create-prd').body, /PRD-\S+\.md|markdown document/);

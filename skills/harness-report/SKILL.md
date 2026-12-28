@@ -1,5 +1,5 @@
 ---
-name: report
+name: harness-report
 description: 보고서나 기획서를 HTML 파일 하나로 만든다. 조사 보고서, 기획서, 비교 · 분석, 지표 보고서, 「보고서로 정리해 줘」 같은 말에 쓴다.
 ---
 # 보고서 · 기획서 만들기

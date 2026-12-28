@@ -7,4 +7,5 @@ commit: 336a501bafa5d34c3d91f39b45d35636d410252b
 template-simple-harness 에 넣으면서 고친 곳:
 - scripts/tests/ 를 넣지 않음
 - SKILL.md: 폴더 밖의 README 를 가리키는 말을 지움
+- SKILL.md: 모든 대화에 실리는 description 을 200자 안으로 줄임
 - scripts/search.py · design_system.py · validate_data.py: 설치한 폴더에 __pycache__ 가 생기지 않게 한 줄을 더함(설치 목록에 없는 파일이 남으면 지울 수 없음)
