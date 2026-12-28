@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const MODELS = ['sonnet', 'haiku', 'inherit'];
+export const MODELS = ['sonnet', 'haiku', 'opus', 'inherit'];
 const START = '<!-- routes:start -->';
 const END = '<!-- routes:end -->';
 
