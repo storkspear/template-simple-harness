@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko" class="cv-old kcover"><head>
+<meta charset="utf-8">
+<meta name="doc-kind" content="uiux">
+<meta name="doc-team" content="{{team}}">
+<meta name="doc-author" content="{{author}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<link rel="stylesheet" href="{{tools}}/report.css">
+</head>
+<body class="k s-d" data-kind="uiux">
+<header class="k-cv is-ux" aria-label="표지"><div class="in">
+  <div class="k-head"><span class="k-kind"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="2.5" width="8.5" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"></rect><rect x="10.5" y="6.5" width="3.75" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"></rect><path d="M4 5h4M4 7h2.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg><span>기획서 · UI/UX</span></span><span class="k-meta"><span class="k-who">{{team}}</span><i>·</i><span class="k-who">{{author}}</span><i>·</i>{{at}}</span></div>
+  <h1>예약 요청을 눌렀을 때 여는 화면</h1>
+  <p class="lede">요청을 누르면 손님 정보와 빈 시간을 한 화면에서 보고, 그 자리에서 답합니다.</p>
+  <div class="scope"><span><b>화면</b>3</span><span><b>상태</b>4</span><span><b>대상</b>데스크톱 · 모바일</span></div>
+  <div class="cv-old-art"><svg class="k-wf" viewBox="0 0 360 230" aria-hidden="true">
+    <g class="sc"><rect x="6" y="20" width="120" height="86" rx="6"></rect><path d="M6 34h120"></path><rect class="f" x="16" y="44" width="44" height="6" rx="2"></rect><rect x="16" y="58" width="100" height="12" rx="2"></rect><rect x="16" y="76" width="100" height="12" rx="2"></rect></g>
+    <g class="sc"><rect x="164" y="6" width="150" height="112" rx="6"></rect><path d="M164 20h150"></path><rect class="f" x="176" y="30" width="70" height="7" rx="2"></rect><path d="M176 46h124M176 54h100M176 62h112"></path><rect x="176" y="76" width="58" height="30" rx="3"></rect><rect x="242" y="76" width="58" height="30" rx="3"></rect></g>
+    <g class="sc"><rect x="236" y="138" width="56" height="86" rx="8"></rect><rect class="f" x="246" y="152" width="30" height="5" rx="2"></rect><path d="M246 166h36M246 173h28"></path><rect x="246" y="190" width="36" height="22" rx="3"></rect></g>
+    <path class="ar" d="M126 63h38"></path><path class="ah" d="m158 58 6 5-6 5"></path>
+    <path class="ar" d="M264 118v20"></path><path class="ah" d="m259 132 5 6 5-6"></path>
+    <g class="pin"><circle cx="176" cy="18" r="9"></circle><text x="176" y="21.5">1</text></g>
+    <g class="pin"><circle cx="234" cy="74" r="9"></circle><text x="234" y="77.5">2</text></g>
+    <g class="pin"><circle cx="292" cy="150" r="9"></circle><text x="292" y="153.5">3</text></g>
+  </svg></div>
+</div></header>
+<main class="k-doc">
+  <h2>개요 · 화면 목록</h2>
+  <table class="k-comp k-scrs">
+    <thead><tr><th>화면</th><th>목적</th><th>진입 경로</th></tr></thead>
+    <tbody>
+      <template data-unit="row"><tr><td><a href="#{{id}}">{{name}}</a></td><td>이 화면에서 하는 일 한 줄</td><td>들어오는 길</td></tr></template>
+    </tbody>
+  </table>
+  <h2>개요 · 화면 흐름</h2>
+  <ol class="k-uxflow">
+    <li><b>예약 요청 목록</b><span>카드 누름</span></li>
+    <li><b>예약 상세</b><span>시간 하나 고르고 「이 시간으로」</span></li>
+    <li><b>보낸 뒤</b><span>3초 뒤 목록으로, 그 카드는 빠짐</span></li>
+  </ol>
+  <h2 class="k-sbar-h">화면별 <small>화면을 고르면 그 화면의 와이어프레임 · 상태 · 문구 · 반응형</small></h2>
+  <div class="k-screens">
+  <nav class="k-snav" aria-label="화면"><template data-unit="nav"><a href="#{{id}}" data-s="{{id}}"><span class="no"><span class="ct">{{n}}</span></span><span class="nm">{{name}}</span></a></template></nav>
+  <div class="k-scrs">
+  <template data-unit="body"><section class="k-scr" id="{{id}}" aria-labelledby="{{id}}-h">
+    <h2 id="{{id}}-h"><span class="no"><span class="ct">{{n}}</span></span>{{name}}</h2>
+    <p class="k-scr-p">기다리는 예약 요청을 한눈에 보고 하나를 고름</p>
+    <h3>와이어프레임</h3>
+    <div class="k-screen">
+    <div class="k-wire" role="img" aria-label="{{name}} 와이어프레임">
+      <div class="bar"><i class="n">1</i><span class="ln w40"></span><span class="x"></span></div>
+      <div class="body"><div class="cardrow on"><i class="n">2</i><span class="ln w70"></span><span class="ln w50"></span></div><div class="cardrow"><span class="ln w60"></span><span class="ln w40"></span></div><div class="cardrow"><span class="ln w80"></span><span class="ln w50"></span></div><span class="chipn"><i class="n">3</i></span></div>
+    </div>
+    <ol class="k-notes"><li><b>제목 줄</b><span>「예약 요청」과 건수. 닫기는 첫 화면으로.</span></li><li><b>카드</b><span>손님 이름 · 원하는 시간 · 기다린 시간. 오래된 것이 위.</span></li><li><b>건수 표시</b><span>새 요청이 오면 숫자만 바뀌고 목록은 그 자리.</span></li></ol>
+    </div>
+    <h3>화면 상태</h3>
+    <div class="k-states"><figure><div class="k-wire sm"><span class="ln w50 c"></span><span class="ln w70 c"></span></div><figcaption data-fixed><b>빈</b><span>기다리는 예약 요청이 없어요</span></figcaption></figure><figure><div class="k-wire sm"><span class="ln w90 sk"></span><span class="ln w70 sk"></span><span class="ln w80 sk"></span></div><figcaption data-fixed><b>로딩</b><span>줄 모양 자리만 먼저 보임</span></figcaption></figure><figure><div class="k-wire sm"><span class="ln w60 c er"></span><span class="btn c"></span></div><figcaption data-fixed><b>오류</b><span>불러오지 못했어요 · 다시 시도</span></figcaption></figure><figure><div class="k-wire sm"><span class="lock c"></span><span class="ln w60 c"></span></div><figcaption data-fixed><b>권한 없음</b><span>매장 관리자만 볼 수 있어요</span></figcaption></figure></div>
+    <h3>화면 문구</h3>
+    <table class="k-comp k-copy"><thead><tr><th>위치</th><th>문구</th><th>금지 표현</th></tr></thead><tbody><tr><td>빈 목록</td><td>기다리는 예약 요청이 없어요</td><td>데이터 없음</td></tr><tr><td>카드 시간</td><td>2시간째 기다려요</td><td>120분 경과</td></tr></tbody></table>
+    <h3>반응형</h3>
+    <div class="k-resp"><figure><div class="k-wire dk"><div class="side"></div><div class="main"><span class="ln w60"></span><div class="opts"><div class="opt on"></div><div class="opt"></div></div></div></div><figcaption data-fixed><b>데스크톱 1,024px 이상</b><span>왼쪽에 목록, 오른쪽에 고른 카드의 상세.</span></figcaption></figure><figure><div class="k-wire mb"><span class="ln w70"></span><div class="opt on"></div><div class="opt"></div><span class="btn pri wide"></span></div><figcaption data-fixed><b>모바일 600px 이하</b><span>목록만. 카드를 누르면 상세가 화면 전체.</span></figcaption></figure></div>
+  </section></template>
+    </div>
+  </div>
+</main>
+</body></html>

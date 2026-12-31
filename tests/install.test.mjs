@@ -259,7 +259,7 @@ test('팀 규칙: 그 팀의 팀원에게만 직업 규칙서 뒤에 붙고, 지
   const { jobs, teams, catalog } = readHarness(x.repo);
   const later = (job) => jobs[job].skills.map((s) => `필요할 때 쓸 스킬: ${s} - ${catalog[s].use}\n`).join('');
   assert.ok(teams.every((team) => team.rules === null));
-  assert.equal(agent('cs-1'), `---\nname: cs-1\ndescription: "보람(CS 담당, 운영). ${jobs.cs.when}"\nmodel: sonnet\n---\n<!-- simple-harness 가 만든 파일입니다. harness/jobs/cs.md 를 고치고 build 하세요 -->\n${jobs.cs.body}\n\n${later('cs')}`);
+  assert.equal(agent('cs-1'), `---\nname: cs-1\ndescription: "보람(CS 담당, 운영). ${jobs.cs.when}"\nmodel: sonnet\n---\n<!-- simple-harness 가 만든 파일입니다. harness/jobs/cs.md 를 고치고 build 하세요 -->\n내 id: cs-1 (보고서를 만들 때 \`--by cs-1\`)\n\n${jobs.cs.body}\n\n${later('cs')}`);
   const before = snap(path.join(x.claude, 'agents'));
   fs.mkdirSync(path.dirname(file));
   for (const empty of ['', '\n \n']) {

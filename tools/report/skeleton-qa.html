@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko" class="qcover qcover-deep"><head>
+<meta charset="utf-8">
+<meta name="doc-kind" content="qa">
+<meta name="doc-team" content="{{team}}">
+<meta name="doc-author" content="{{author}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<link rel="stylesheet" href="{{tools}}/report.css">
+</head>
+<body class="k s-d" data-kind="qa">
+<header class="k-qcover" aria-label="표지">
+  <div class="in">
+    <div class="k-head"><span class="k-kind"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.75 13.25 3.5v4.25c0 3.1-2.2 5.4-5.25 6.5-3.05-1.1-5.25-3.4-5.25-6.5V3.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path><path d="m5.6 8 1.7 1.7 3.2-3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>보고서 · QA</span></span><span class="k-meta"><span class="k-who">{{team}}</span><i>·</i><span class="k-who">{{author}}</span><i>·</i>{{at}}</span></div>
+    <h1>예약 화면, 공개 전 점검</h1>
+    <p class="lede">지금 버전과 새 버전에 같은 예약을 넣어, 예약과 취소가 화면 · 알림 · 저장된 값에서 같게 나오는지 봤습니다.</p>
+    <div class="scope"><span><b>대상</b>예약 · 변경 · 취소</span><span><b>비교</b>v1.4 → v1.5</span><span><b>환경</b>PC · 폰</span><span><b>차수</b>2차</span></div>
+  </div>
+</header>
+<main class="k-doc">
+  <div class="k-verdict k-qv">
+    <span class="v"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M5.5 8h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg><span>보류</span></span>
+    <div class="qv-r">
+      <div class="qv-tags"><span>PC · 폰</span><span>2차</span><span>① 1 · ② 1 · ③ 2</span></div>
+      <p>폰에서 취소한 예약을 PC 에서 열면 예약은 취소, 알림은 확정으로 서로 다르게 보입니다.</p>
+    </div>
+  </div>
+  <div class="k-nums" role="group" aria-label="판정별 건수"><div><b>①&nbsp;1건</b><span>회귀</span></div><div><b>②&nbsp;1건</b><span>기본 사용 불가</span></div><div><b>③&nbsp;2건</b><span>예외 상황</span></div><div><b>정상&nbsp;4</b><span>점검 항목</span></div></div>
+  <div class="k-drop is-wrap k-defects"><div class="k-drop-h"><b>결함</b><small>4건</small></div><div class="k-drop-s"><table><thead><tr><th>순위</th><th>위치(파일:줄)</th><th>재현</th><th>기대</th><th>실제</th></tr></thead><tbody><tr><td>①</td><td><code>src/booking.js:92</code></td><td>예약을 확정한 뒤 요청 사항 칸에 「취소」라고 적고 저장</td><td>예약은 확정</td><td>요청 사항의 글을 상태로 읽어 취소로 표시</td></tr><tr><td>②</td><td><code>src/list.js:212</code></td><td>폰에서 취소한 예약을 PC 의 목록에서 엶</td><td>예약과 알림 모두 취소</td><td>PC 는 예약 취소, 알림 확정으로 어긋남</td></tr><tr><td>③</td><td><code>src/save.js:239</code></td><td>저장 중에 인터넷을 끊었다가 다시 누름</td><td>예약 1건</td><td>같은 시각의 예약 2건</td></tr><tr><td>③</td><td><code>src/notify.js:31</code></td><td>같은 사람이 예약 둘을 하고 하나만 취소</td><td>알림도 하나만 취소</td><td>알림 둘이 모두 취소</td></tr></tbody></table></div></div>
+  <details class="k-more k-basis"><summary><span>테스트 방법</span><small>버전 v1.5 · 명령 3줄</small></summary>
+    <pre class="k-pre"><code>npm test -- booking
+npm test -- list
+npm test -- save notify</code></pre>
+    <ul><li>PC 는 크롬, 폰은 사파리에서 확인. 자동 테스트 250개 통과</li></ul>
+  </details>
+  <details class="k-more"><summary><span>정상 항목</span><small>4줄</small></summary>
+    <ul><li>지난 예약 99건이 새 버전에서도 모두 같게 보임</li><li>두 사람이 동시에 예약해도 두 예약이 모두 남음</li><li>지난 버전에서 통과한 테스트 250개가 모두 통과</li><li>없앤 화면으로 가는 링크 0건</li></ul>
+  </details>
+  <details class="k-more"><summary><span>후속 조치</span><small>1줄</small></summary>
+    <ul><li>개발 담당이 ①과 ②를 고친 뒤 같은 순서로 다시 점검</li></ul>
+  </details>
+</main>
+</body></html>
