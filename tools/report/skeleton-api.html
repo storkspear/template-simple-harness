@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ko" class="kcover"><head>
+<meta charset="utf-8">
+<meta name="doc-kind" content="api">
+<meta name="doc-team" content="{{team}}">
+<meta name="doc-author" content="{{author}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<link rel="stylesheet" href="{{tools}}/report.css">
+</head>
+<body class="k s-d" data-kind="api">
+<header class="k-cv is-api" aria-label="표지"><div class="k-codefall" aria-hidden="true"><span><b>GET</b> /shops</span>
+<span><b>GET</b> /shops/{id}</span>
+<span><b>GET</b> /shops/{id}/hours</span>
+<span><b>GET</b> /bookings</span>
+<span><b>GET</b> /bookings/{id}</span>
+<span><b>GET</b> /customers</span>
+<span><b>GET</b> /customers/{id}</span>
+<span><b>POST</b> /bookings</span>
+<span><b>GET</b> /notices</span>
+<span><b>POST</b> /bookings/{id}/cancel</span>
+<span><b>POST</b> /bookings/{id}/confirm</span></div><div class="in">
+  <div class="k-head"><span class="k-kind"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5 2 8l3.5 4.5M10.5 3.5 14 8l-3.5 4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>기획서 · API 명세</span></span><span class="k-meta"><span class="k-who">{{team}}</span><i>·</i><span class="k-who">{{author}}</span><i>·</i>{{at}}</span></div>
+  <h1>예약 서비스 API</h1>
+  <p class="lede">예약 화면과 앱이 부르는 엔드포인트입니다. 받는 값, 돌려주는 값, 오류를 엔드포인트마다 적었습니다.</p>
+  <div class="scope"><span><b>기본 URL</b>https://api.example.com/v1</span><span><b>도메인</b>4</span><span><b>엔드포인트</b>11</span><span><b>형식</b>JSON</span></div>
+</div></header>
+<main class="k-doc">
+  <h2>개요</h2>
+  <dl class="k-dl">
+    <dt>기본 URL</dt><dd class="k-base"><code>https://api.example.com/v1</code> · HTTPS 만 받음</dd>
+    <dt>인증</dt><dd class="k-authn"><code>Authorization: Bearer &lt;토큰&gt;</code>. 토큰은 1시간 동안 유효</dd>
+    <dt>캐시</dt><dd data-fixed>API 답은 <code>Cache-Control: no-store</code></dd>
+    <dt>공통 오류 형식</dt><dd class="k-errfmt"><code>{"error": "사람이 읽는 까닭", "code": "기계가 읽는 까닭(있을 때)"}</code></dd>
+  </dl>
+  <h2>엔드포인트</h2>
+  <table class="k-comp k-eplist"><thead><tr><th>메서드 · 경로</th><th>설명</th><th>권한</th></tr></thead><tbody><template data-unit="row"><tr><td><a href="#{{id}}"><code><span class="ct">{{name}}</span></code></a></td><td>이 엔드포인트가 하는 일 한 줄</td><td>없음</td></tr></template></tbody></table>
+  <!-- plain -->
+  <div class="k-screens">
+  <nav class="k-snav" aria-label="엔드포인트"><template data-unit="nav"><a href="#{{id}}" data-s="{{id}}"><span class="no"><span class="ct">{{n}}</span></span><span class="nm"><code>{{name}}</code></span></a></template></nav>
+  <div class="k-scrs">
+  <template data-unit="body"><section class="k-scr" id="{{id}}" aria-labelledby="{{id}}-h">
+        <h2 id="{{id}}-h"><span class="no"><span class="ct">{{n}}</span></span><span class="k-mth"><span class="ct">{{name}}</span></span></h2>
+        <p class="k-scr-p k-desc">매장 하나의 예약을 날짜 순서로 돌려줌</p>
+        <p class="k-auth"><b>권한</b>매장 관리자</p>
+        <h3>요청</h3><p data-fixed class="k-none">받는 값 없음</p>
+        <h3>응답</h3><div class="k-code"><div class="h"><b>200</b><span>application/json</span></div><pre><code>{
+  "shop": "본점", "count": 2,
+  "bookings": [
+    { "id": 101, "name": "김하나", "at": "2026-12-20T14:00" }, …
+  ]
+}</code></pre></div>
+        <h3>오류</h3><table class="k-comp k-errs"><thead><tr><th>상태 · code</th><th>발생 조건</th><th>응답 본문</th></tr></thead><tbody><tr><td><code><span class="ct">404</span></code></td><td>매장 번호가 없음</td><td><code><span class="ct">{"error": "…"}</span></code></td></tr></tbody></table>
+        <h3>호출 예시</h3><div class="k-code k-curl"><div class="h"><b>curl</b></div><pre><code>curl -s https://api.example.com/v1/path</code></pre></div>
+      </section></template>
+  </div>
+  </div>
+  <!-- /plain -->
+  <!-- domains -->
+  <h2>도메인 요약</h2>
+  <table class="k-comp k-doms"><thead><tr><th>도메인</th><th>범위</th><th>엔드포인트</th></tr></thead><tbody><tr><td>도메인 이름</td><td>이 도메인이 맡는 일 한 줄</td><td>수</td></tr></tbody></table>
+  <div class="k-doms">
+  <nav class="k-dnav" aria-label="도메인"><template data-unit="dnav"><a href="#{{id}}" data-d="{{id}}">{{name}}</a></template></nav>
+  <template data-unit="domain"><section class="k-dom" id="{{id}}" aria-labelledby="{{id}}-h">
+    <h2 class="k-dom-h" id="{{id}}-h">{{name}} <small>이 도메인의 범위 한 줄</small></h2>
+    <table class="k-comp k-eps"><thead><tr><th>메서드 · 경로</th><th>설명</th><th>권한</th></tr></thead><tbody><!-- units:row --></tbody></table>
+    <div class="k-screens">
+    <nav class="k-snav" aria-label="{{name}} 엔드포인트"><!-- units:nav --></nav>
+    <div class="k-scrs"><!-- units:body --></div>
+    </div>
+  </section></template>
+  </div>
+  <!-- /domains -->
+</main>
+</body></html>

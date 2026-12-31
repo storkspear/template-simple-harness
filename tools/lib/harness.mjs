@@ -152,7 +152,7 @@ export function agentFile(member, team, h) {
   }).join('');
   const source = `harness/jobs/${member.job}.md${team.rules ? ` 나 harness/teams/${team.id}.md` : ''}`;
   const rules = team.rules ? `\n# 팀 규칙: ${team.name}\n${team.rules.body}\n` : '';
-  return `---\n${head.join('\n')}\n---\n<!-- simple-harness 가 만든 파일입니다. ${source} 를 고치고 build 하세요 -->\n${job.body}\n${later && `\n${later}`}${rules}`;
+  return `---\n${head.join('\n')}\n---\n<!-- simple-harness 가 만든 파일입니다. ${source} 를 고치고 build 하세요 -->\n내 id: ${member.id}\n\n${job.body}\n${later && `\n${later}`}${rules}`;
 }
 
 export function coreWithRoutes(h) {

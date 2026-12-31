@@ -120,7 +120,6 @@ test('스킬 본문: 레포의 것은 앞 설정을 뗀 본문, 레포에 없으
   for (const s of harnessSkills) {
     assert.ok(s.description.length > 10 && s.label && s.use, s.name);
     assert.doesNotMatch(s.body, /\{\{|^description:/m);
-    if (s.name === 'harness-report') continue; // 하네스 폴더를 고치거나 읽지 않는다
     assert.match(s.body, /^하네스 폴더: /);
     assert.ok(s.body.includes(x.repo.replaceAll('\\', '/')), s.name);
   }
