@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko" class="kcover"><head>
+<meta charset="utf-8">
+<meta name="doc-kind" content="guide">
+<meta name="doc-team" content="{{team}}">
+<meta name="doc-author" content="{{author}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<link rel="stylesheet" href="{{tools}}/report.css">
+</head>
+<body class="k s-d" data-kind="guide">
+<header class="k-cv is-gd" aria-label="표지"><div class="in">
+  <div class="k-head"><span class="k-kind"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="3.5" r="1.75" fill="none" stroke="currentColor" stroke-width="1.5"></circle><circle cx="4" cy="12.5" r="1.75" fill="none" stroke="currentColor" stroke-width="1.5"></circle><path d="M4 5.25v5.5M7.5 3.5h6M7.5 12.5h6M7.5 8h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path></svg><span>기획서 · 프로그램 가이드</span></span><span class="k-meta"><span class="k-who">{{team}}</span><i>·</i><span class="k-who">{{author}}</span><i>·</i>{{at}}</span></div>
+  <h1>새 노트북에 예약 도구 설치하기</h1>
+  <p class="lede">프로그램을 받고, 설치하고, 매장을 등록해 예약 화면이 열리게 합니다.</p>
+  <div class="k-rail" aria-hidden="true"><i><span>1</span></i><b></b><i><span>2</span></i><b></b><i><span>3</span></i><b></b><i><span>4</span></i><b></b><i><span>5</span></i></div>
+  <div class="scope"><span><b>단계</b>5</span><span><b>걸리는 시간</b>약 20분</span><span><b>먼저 있어야 하는 것</b>Git · Node.js 20</span></div>
+</div></header>
+<main class="k-doc">
+  <div class="k-prog"><span id="k-prog-t">0 / 5</span><span class="bar"><i id="k-prog-b" style="width:0%"></i></span></div>
+  <ol class="k-steps">
+    <li class="k-step"><span class="no"><span>1</span></span><div><h3>내려받기</h3><p>작업 폴더에 예약 도구를 받습니다.</p><pre class="k-cmd"><code><i># 작업 폴더로</i>
+cd ~/projects
+git clone https://example.com/booking-tool.git</code></pre><label class="k-check"><input type="checkbox"><span>폴더 booking-tool 이 생김</span></label></div></li>
+    <li class="k-step"><span class="no"><span>2</span></span><div><h3>설치</h3><p>필요한 파일을 내려받습니다.</p><pre class="k-cmd"><code>cd booking-tool
+npm install</code></pre><label class="k-check"><input type="checkbox"><span>오류 없이 끝남</span></label></div></li>
+    <li class="k-step"><span class="no"><span>3</span></span><div><h3>매장 등록</h3><p>예약을 받을 매장의 이름을 정해 등록합니다.</p><pre class="k-cmd"><code>npm run add-shop -- "본점"</code></pre><label class="k-check"><input type="checkbox"><span>매장 목록에 「본점」이 보임</span></label></div></li>
+    <li class="k-step"><span class="no"><span>4</span></span><div><h3>실행</h3><p>켜 두는 동안 예약 화면이 열립니다.</p><pre class="k-cmd"><code>npm start</code></pre><label class="k-check"><input type="checkbox"><span>http://localhost:3000 이 열림</span></label></div></li>
+    <li class="k-step"><span class="no"><span>5</span></span><div><h3>동작 확인</h3><p>설정이 맞는지 한 번에 봅니다.</p><pre class="k-cmd"><code>npm run check</code></pre><label class="k-check"><input type="checkbox"><span>「문제 0건」</span></label></div></li>
+  </ol>
+</main>
+</body></html>

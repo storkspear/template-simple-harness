@@ -74,7 +74,7 @@ A first PRD is the shortest document that lets the team decide and start: about 
 
 5. **Use accessible language.** Write for a primary school graduate. Avoid jargon. Use clear, short sentences.
 
-6. **Save the output** as one HTML file made from the `harness-report` skill's `plan.html` template: `PRD-[product-name].html`.
+6. **Save the output** with the `harness-report` skill: kind `plan`, name `PRD-[product-name]`.
 
 7. **Say what you left out.** In your reply, not in the document, add one short line listing what you skipped on purpose (for example: competitive analysis, detailed UX flows, rollout plan), so the user can ask you to expand any section.
 

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8">
+<meta name="doc-kind" content="plan">
+<meta name="doc-team" content="{{team}}">
+<meta name="doc-author" content="{{author}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<link rel="stylesheet" href="{{tools}}/report.css">
+</head>
+<body class="k s-d" data-kind="plan">
+<main class="k-doc">
+  <img class="k-plan-art is-color is-light" src="{{tools}}/img/plan-peeps-color.svg" alt="화이트보드 앞에서 포스트잇을 설명하는 기획자" title="캐릭터: Open Peeps by Pablo Stanley (CC0)"><img class="k-plan-art is-color is-dark" src="{{tools}}/img/plan-peeps-color-dark.svg" alt="" title="캐릭터: Open Peeps by Pablo Stanley (CC0)">
+  <div class="k-head"><span class="k-kind"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2.5h5.5L13 5v8.5H5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"></path><path d="M3 4.5v11h7.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" transform="translate(0 -1.5)"></path></svg><span>기획서</span></span><span class="k-meta"><span class="k-who">{{team}}</span><i>·</i><span class="k-who">{{author}}</span><i>·</i>{{at}}</span></div>
+  <h1>자막 자동 검토를 편집 단계에 붙이기</h1>
+  <p class="lede">편집이 끝난 자막을 올리기 전에 한 번 자동으로 보고, 걸린 줄만 사람이 확인합니다.</p>
+  <div class="k-vers">
+    <div><b>v1</b><span>12-10 · 처음 안, 콘티와 편집 두 번</span></div>
+    <div><b>v2</b><span>12-12 · 편집 한 번으로 줄임</span></div>
+    <div class="is-now"><b>v3</b><span>12-14 · 시범 결과를 넣고 오탐 거르기 추가</span></div>
+  </div>
+  <p class="k-tldr"><b>한 줄 요약</b>영상 편집이 끝난 자막을 내보내기 직전에 자동으로 검토하고, 걸린 줄만 사람이 봅니다. 사람이 보는 시간을 편당 4분에서 1분 안으로 줄이는 것이 목표입니다.</p>
+  <h2 id="bg">배경 및 문제 정의</h2>
+  <p>지금은 편집이 끝난 자막을 사람이 처음부터 끝까지 읽어 맞춤법 · 표기 · 채널 말투를 봅니다. 편당 4분이 드는데도 지난 4주 동안 한 주에 평균 37건을 놓쳤고, 놓친 것의 절반은 표기 기준(숫자 · 외래어)이었습니다.</p>
+  <h2>목표 및 성공 지표</h2>
+  <div id="goal"><table class="k-comp">
+    <thead><tr><th>지표</th><th>현재</th><th>목표</th><th>측정 방법</th></tr></thead>
+    <tbody>
+      <tr><td>사람이 자막을 보는 시간</td><td>편당 4분</td><td>1분 안</td><td>편집 기록의 검토 시작 · 끝 시각</td></tr>
+      <tr><td>올린 뒤 발견된 자막 오류</td><td>주 37건</td><td>주 10건 안</td><td>올린 뒤 고친 자막 수</td></tr>
+      <tr><td>맞는 줄을 틀렸다고 한 비율(오탐)</td><td>시범 18%</td><td>5% 안</td><td>「넘어가기」 누른 줄 ÷ 걸린 줄</td></tr>
+    </tbody>
+  </table></div>
+  <h2>범위</h2>
+  <div class="k-two" id="scope">
+    <div class="k-in"><h3>포함 범위</h3><ul><li>편집 단계 내보내기 직전 자동 검토 한 번</li><li>걸린 줄을 편집 화면에 표시</li><li>「넘어가기」 한 번으로 다음부터 그 표현 건너뜀</li></ul></div>
+    <div class="k-out"><h3>제외 범위</h3><ul><li>콘티 단계의 검토</li><li>영어 자막</li><li>자동으로 고쳐 쓰기(제안만 함)</li></ul></div>
+  </div>
+  <h2 id="users">사용자 및 사용 시나리오</h2>
+  <ul class="k-scenes">
+    <li><b>영상 제작자</b><span>마지막 컷을 맞추고 「내보내기」를 누르면 걸린 줄 3개가 노랗게 보이고, 두 개를 고치고 하나는 넘어갑니다.</span></li>
+    <li><b>채널 운영자</b><span>주간 회고에서 오탐이 많은 표현을 보고 채널 표기 기준에 한 줄을 더합니다.</span></li>
+  </ul>
+  <h2>요구사항</h2>
+  <div id="req"><ol class="k-reql"><li><b>R1</b><span>내보내기를 누르면 자막 전체를 10초 안에 검토한다</span><span class="k-must"><span class="ct">필수</span></span></li><li><b>R2</b><span>걸린 줄마다 까닭(맞춤법 · 표기 · 말투)과 고칠 말을 보인다</span><span class="k-must"><span class="ct">필수</span></span></li><li><b>R3</b><span>「넘어가기」를 누른 표현은 그 채널에서 다음부터 걸지 않는다</span><span class="k-must"><span class="ct">필수</span></span></li><li><b>R4</b><span>검토가 실패해도 내보내기는 막지 않고 「검토 못 함」을 보인다</span><span class="k-must"><span class="ct">필수</span></span></li><li><b>R5</b><span>채널마다 말투 기준을 따로 둔다</span><span class="k-opt"><span class="ct">선택</span></span></li></ol></div>
+  <h2 id="alt">대안 비교 및 선정 근거</h2>
+  <table class="k-comp">
+    <thead><tr><th>대안</th><th>장점</th><th>단점</th><th></th></tr></thead>
+    <tbody>
+      <tr><td>콘티 · 편집 두 번 검토(v1)</td><td>일찍 잡음</td><td>콘티가 자주 바뀌어 같은 줄을 두 번 봄</td><td></td></tr>
+      <tr><td>편집 끝에 한 번(v2 · v3)</td><td>최종 자막만 봄, 한 번</td><td>고칠 시간이 짧음</td><td><b>고름</b></td></tr>
+      <tr><td>올린 뒤 자동 점검</td><td>편집을 안 늦춤</td><td>이미 보인 뒤라 늦음</td><td></td></tr>
+    </tbody>
+  </table>
+  <h2 id="plan">일정 및 단계</h2>
+  <ol class="k-flow">
+    <li><b>1주 · 시범</b><span>한 채널에서 걸린 줄을 보이기만(R1 · R2).</span></li>
+    <li><b>2주 · 넘어가기</b><span>R3 · R4 를 붙이고 오탐 비율을 잼.</span></li>
+    <li><b>3주 · 모든 채널</b><span>오탐 5% 안이면 여덟 채널로 넓힘, 아니면 2단계 반복.</span></li>
+  </ol>
+  <h2 id="risk">위험 요인 및 미결 사항</h2>
+  <ul class="k-open">
+    <li><b>위험</b><span>검토가 느리면 편집자가 끄고 내보냄: 10초를 넘으면 뒤에서 돌리고 결과를 나중에 보이는 안을 준비.</span></li>
+    <li><b>열린 질문</b><span>말투 기준(R5)을 채널마다 둘지, 모든 채널에 하나로 둘지. 운영 책임자의 결정 필요.</span></li>
+    <li><b>열린 질문</b><span>「넘어가기」 목록을 누가 정리하나(운영자 · 편집자).</span></li>
+  </ul>
+  <h2 id="rel">관련 문서</h2>
+  <ul class="k-rel">
+    <li><span class="k-kind sm">기획서 · UI/UX</span><a href="#">편집 화면에 걸린 줄 표시</a></li>
+    <li><span class="k-kind sm">기획서 · API 명세</span><a href="#">검토 요청 · 넘어가기 API</a></li>
+    <li><span class="k-kind sm">기획서 · 시스템 설계</span><a href="#">검토가 편집 흐름에 끼는 자리</a></li>
+  </ul>
+</main>
+</body></html>

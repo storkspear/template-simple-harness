@@ -1,9 +1,12 @@
-// 구성 보기 화면의 서버. 이 컴퓨터(127.0.0.1)에서만 열린다. 쓰는 것은 직업의 model 한 줄뿐이다. 실행: node tools/serve.mjs
+// 구성 보기 화면과 보고서의 서버. 이 컴퓨터(127.0.0.1)에서만 열린다. 쓰는 것은 직업의 model 한 줄뿐이다. 실행: node tools/serve.mjs
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { coreLineCount, HARNESS_SKILLS, lineCount, MODELS, REPO, readHarness, readSkill } from './lib/harness.mjs';
 import { changeModel, own } from './lib/files.mjs';
+import { list, open } from './lib/docs.mjs';
+import { SCRIPT } from './lib/report.mjs';
 
 const HOST = '127.0.0.1';
 const FIRST_PORT = 4780;
@@ -14,6 +17,12 @@ const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascrip
 const SKILLS = path.join(REPO, 'skills');
 // 밖의 글꼴 · 스크립트를 부르지 않는다. 배선도의 자리는 style 속성으로 정하므로 그것만 연다.
 const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:";
+// 보고서는 남이 준 글과 그림이 들어가는 파일이다. sandbox 로 이 화면과 다른 출처가 되고, 어디로도 요청하지 못한다.
+// 스크립트는 시스템 설계의 도해를 넘기는 것 하나만 돈다. 새 창으로 여는 링크는 평소처럼 열린다.
+const REPORT_CSP = [
+  'sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox', "default-src 'none'", `script-src 'sha256-${createHash('sha256').update(SCRIPT).digest('base64')}'`,
+  "style-src 'unsafe-inline'", 'img-src data:', 'media-src data:', "connect-src 'none'", "form-action 'none'", "base-uri 'none'", "frame-ancestors 'self'",
+].join('; ');
 
 // 설치하면 보이는 글과 같게 {{HARNESS_REPO}} 를 채운다. 레포에 없는 스킬(~/.claude/skills 의 것)은 null.
 function skill(name, catalog) {
@@ -90,6 +99,13 @@ const server = http.createServer((req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, 'text/plain', 'Method Not Allowed', { Allow: 'GET, HEAD' });
   if (url === '/api/harness') {
     try { return json(200, view()); } catch (e) { return json(500, { error: e.message }); }
+  }
+  if (url === '/api/reports') {
+    try { return json(200, list()); } catch (e) { return json(500, { error: e.message }); }
+  }
+  if (url.startsWith('/reports/')) {
+    const report = open(url);
+    return report ? send(200, 'text/html', report, { 'Content-Security-Policy': REPORT_CSP, 'Referrer-Policy': 'no-referrer' }) : send(404, 'text/plain', 'Not Found');
   }
   const file = webFile(url);
   return file ? send(200, file.type, file.data) : send(404, 'text/plain', 'Not Found');

@@ -73,7 +73,9 @@ test('하네스 스킬의 이름이 바뀌면 다음 build 에서 옛 폴더가 
   fs.writeFileSync(lib, now);
   pass(x.run('build'));
   assert.ok(!installed(x).includes('old-name'));
-  assert.deepEqual(snap(path.join(x.claude, 'skills/harness-report')), snap(to));
+  // 설치본은 {{HARNESS_REPO}} 자리에 레포 경로가 들어간 것만 다르다
+  assert.deepEqual(fs.readdirSync(path.join(x.claude, 'skills/harness-report')), fs.readdirSync(to));
+  assert.equal(fs.readFileSync(path.join(x.claude, 'skills/harness-report/SKILL.md'), 'utf8'), fs.readFileSync(path.join(to, 'SKILL.md'), 'utf8').replaceAll('{{HARNESS_REPO}}', x.repo.replaceAll('\\', '/')));
   pass(x.run('uninstall'));
   assert.deepEqual(snap(x.home), {});
 });

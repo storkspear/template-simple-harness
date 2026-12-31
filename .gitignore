@@ -3,3 +3,6 @@ node_modules/
 *.log
 .env*
 *.simple-harness-tmp
+# 보고서는 이 컴퓨터에만 둔다
+/docs/*
+!/docs/README.md
