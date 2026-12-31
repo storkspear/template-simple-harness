@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DOCS, files, metaOf, readFile } from './docs.mjs';
 import { readHarness, REPO } from './harness.mjs';
-import { all, escape, parse, select, textOf } from './html.mjs';
+import { all, escape, parse, select, textOf, unknownNames } from './html.mjs';
 import { KINDS, kindName, lacks, needText } from './kinds.mjs';
 
 export const PARTS = path.join(REPO, 'tools', 'report');
@@ -197,7 +197,11 @@ export function finish(given) {
   problems.push(...same.slice(0, 20), ...(same.length > 20 ? [`견본이 남음: 그 밖에 ${same.length - 20}곳`] : []));
   const packed = pack(file, text, root);
   problems.push(...packed.problems);
-  const title = select(root, 'h1')[0] && textOf(select(root, 'h1')[0]);
+  const h1 = select(root, 'h1')[0];
+  const title = h1 && textOf(h1);
+  if (h1 && !title) problems.push('제목(h1)이 비었습니다');
+  // 목록과 탭의 제목은 h1 의 글을 풀어 쓴다. 풀지 못하면 그 글자가 그대로 보인다
+  for (const name of h1 ? unknownNames(h1) : []) problems.push(`제목(h1)의 ${name}: 이름 대신 글자를 그대로 적습니다(· → … 처럼). ${name} 라는 글을 보이려면 &amp;${name.slice(1)} 로 적습니다`);
   const out = packed.text.replace(DRAFT, '').replace(/<title>[^<]*<\/title>/, () => `<title>${escape(title ?? '')}</title>`);
   problems.push(...(title ? unlisted(rel, out, root, title) : []));
   const size = Buffer.byteLength(out);

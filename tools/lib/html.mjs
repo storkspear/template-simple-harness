@@ -6,11 +6,14 @@ const TOKEN = /<!--[\s\S]*?-->|<!doctype[^>]*>|<(\/?)([a-z][^\s/>]*)((?:[^"'>]|"
 const ATTR = /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
 
 export const escape = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const NAMED = { __proto__: null, amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 export const unescape = (s) => s.replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|(\w+));/gi, (m, d, x, name) => {
   const code = d ? Number(d) : x ? parseInt(x, 16) : -1;
   return code < 0 ? NAMED[name] ?? m : code <= 0x10FFFF ? String.fromCodePoint(code) : m;
 });
+
+// 풀지 못하는 이름(&middot; 같은 것). 푼 뒤에 보면 &amp;middot; 로 일부러 적은 글과 구별되지 않아 풀기 전의 글로 본다
+export const unknownNames = (node) => all(node).flatMap((n) => [...(n.text ?? '').matchAll(/&(\w+);/g)]).filter(([, name]) => !(name in NAMED)).map(([whole]) => whole);
 
 export function parse(text) {
   const root = { tag: '#root', attrs: {}, kids: [], up: null, start: 0, end: text.length };

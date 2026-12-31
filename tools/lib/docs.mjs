@@ -41,7 +41,7 @@ export function metaOf(rel, data) {
   const [day, team, name] = rel.split('/');
   const [, y, mo, d, h, mi] = STAMP.exec(day);
   return {
-    draft: head.split('<body')[0].includes('doc-draft'), // 표시를 다른 꼴로 다시 썼어도 쓰는 중이다
+    draft: /<meta\s[^>]*\bname\s*=\s*["']?doc-draft/i.test(head.split('<body')[0]), // 표시를 다른 꼴로 다시 썼어도 쓰는 중이다
     report: {
       at: `20${y}-${mo}-${d} ${h}:${mi}`, team: meta('team') || team, kind, label: kindName(kind),
       title: unescape(/<title>([^<]*)<\/title>/.exec(head)?.[1] ?? '').trim() || name.slice(0, -5), author: meta('author') ?? '',
