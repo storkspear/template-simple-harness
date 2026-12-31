@@ -278,6 +278,64 @@ test('다시 쓴 머리: 목록이 읽지 못하면 까닭과 고치는 법을 �
   assert.deepEqual([one.team, one.author, one.kind, one.title, drafts, broken], ['개발', '은별', 'qa', textOf(select(parse(good), 'h1')[0]), 0, []]);
 });
 
+const titled = (x, title) => {
+  const { file } = make(x, 'qa', '제목', ['--by', 'planner-1']);
+  write(x, file);
+  fs.writeFileSync(file, read(file).replace(/<h1>[\s\S]*?<\/h1>/, () => `<h1>${title}</h1>`));
+  return file;
+};
+
+test('제목의 이름 entity: 풀지 못하는 것은 거절하고, 풀 수 있는 것과 일부러 적은 글은 목록에 맞게 나옴', async (t) => {
+  const x = ready(t);
+  const call = await serve(t, x);
+  for (const [title, name] of [['가&middot;나', '&middot;'], ['가 <em>&rarr;</em> 나', '&rarr;'], ['1&ndash;2월', '&ndash;'], ['가&hellip;', '&hellip;'], ['&constructor;', '&constructor;'], ['&amp;middot; 와 &frac12;', '&frac12;']]) {
+    const file = titled(x, title);
+    const text = read(file);
+    const r = check(x, file);
+    assert.equal(r.ok, false, title);
+    assert.ok(r.out.includes(`제목(h1)의 ${name}`) && r.out.includes('글자를 그대로 적습니다'), r.out);
+    assert.equal(read(file), text, title);
+    fs.rmSync(file);
+  }
+  for (const [title, want] of [['&amp;middot; 쓰는 법', '&middot; 쓰는 법'], ['가·나 → 다…', '가·나 → 다…'], ['가&#183;나 &#x2192; 다', '가·나 → 다'], ['R&amp;D &lt;새 것&gt;&nbsp;정리', 'R&D <새 것> 정리'], ['R&D 정리', 'R&D 정리']]) {
+    const file = titled(x, title);
+    pass(check(x, file));
+    assert.deepEqual(JSON.parse((await call('/api/reports')).body).reports.map((v) => v.title), [want]);
+    fs.rmSync(file);
+  }
+});
+
+test('빈 제목: 거절하고 파일은 그대로', (t) => {
+  const x = ready(t);
+  for (const title of ['', ' &nbsp; ', '<em></em>']) for (const kind of ['<meta name="doc-kind" content="qa">', '<meta content="qa" name="doc-kind">']) {
+    const file = titled(x, title);
+    fs.writeFileSync(file, read(file).replace('<meta name="doc-kind" content="qa">', kind));
+    const text = read(file);
+    const r = check(x, file);
+    assert.equal(r.ok, false, title);
+    assert.match(r.out, /제목\(h1\)이 비었습니다/);
+    assert.equal(read(file), text);
+  }
+});
+
+test('쓰는 중 표시: 제목이나 팀 이름에 doc-draft 라고 적은 것은 표시로 보지 않음', async (t) => {
+  const x = ready(t);
+  const call = await serve(t, x);
+  x.edit('teams.json', () => JSON.stringify({ teams: [{ id: 'a', name: 'doc-draft 팀', members: [{ id: 'planner-1', name: 'doc-draft', job: 'planner' }] }] }));
+  const file = titled(x, 'doc-draft 와 &lt;meta name="doc-draft"&gt; 표시 정리');
+  const listed = async () => { const v = JSON.parse((await call('/api/reports')).body); return [v.reports.map((r) => r.title), v.drafts]; };
+  assert.deepEqual(await listed(), [[], 1]);
+  pass(check(x, file));
+  assert.deepEqual(await listed(), [['doc-draft 와 <meta name="doc-draft"> 표시 정리'], 0]);
+  // 다른 꼴로 다시 쓴 표시는 쓰는 중으로 본다
+  const good = read(file);
+  for (const mark of ['<meta name="doc-draft" content="1" />', "<meta name='doc-draft' content='1'>", '<meta content="1" name="doc-draft">', '<META NAME=doc-draft content=1>', '<meta\n  name = "doc-draft">']) {
+    fs.writeFileSync(file, good.replace('<title>', () => `${mark}<title>`));
+    assert.deepEqual(await listed(), [[], 1], mark);
+    assert.equal(check(x, file).ok, false, mark);
+  }
+});
+
 test('검사: 한글 경로를 자모로 나눈 꼴(NFD)로 적어도 같은 파일이면 받고, 다른 파일은 받지 않음', (t) => {
   const x = ready(t);
   const { file } = make(x, 'qa', '한글 이름', ['--by', 'planner-1']);
