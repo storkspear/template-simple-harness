@@ -18,7 +18,7 @@ const DOMAINS = ['--domain', '회원', '--item', 'GET /a', '--item', 'POST /b', 
 const read = (f) => fs.readFileSync(f, 'utf8');
 
 const make = (x, kind, name = '이름', args = UNITS[kind] ?? []) => {
-  const r = x.run('report', x.repo, { args: ['new', kind, name, ...args] });
+  const r = x.run('report', x.repo, { args: ['new', kind, name, ...args, ...(args.includes('--by') ? [] : ['--by', 'direct'])], env: { CLAUDE_CODE_AGENT: '' } });
   return { ...r, file: /^만들었습니다: (.*)$/m.exec(r.out)?.[1] };
 };
 const check = (x, file) => x.run('report', x.repo, { args: ['check', file] });
@@ -151,7 +151,11 @@ test('밖의 것과 스크립트: 넣지 못하는 것은 까닭을 알리고 �
     ['<img src="/etc/hosts" alt="">', /그림 · 영상 · 소리 파일이 아닙니다/], ['<script>fetch("/api/model")</script>', /스크립트/], ['<script src="https://example.com/a.js"></script>', /스크립트/],
     ['<p onclick="a()">가</p>', /스크립트/], ['<iframe src="https://example.com"></iframe>', /쓰지 않는 태그/], ['<link rel="stylesheet" href="https://example.com/a.css">', /스타일이나 글꼴/],
     ['<style>p{background:url(a.png)}</style>', /다른 파일/], ['<p style="background:url(a.png)">가</p>', /다른 파일/], ['<a href="other.html">가</a>', /열리지 않는 링크/], ['<a href="#none">가</a>', /열리지 않는 링크/],
-    ['<a href="javascript:alert(1)">가</a>', /열리지 않는 링크/], [`<img src="${x.png}" srcset="b.png 2x" alt="">`, /srcset/], ['<p>{{title}}</p>', /채우지 않은 자리/],
+    ['<a href="javascript:alert(1)">가</a>', /열리지 않는 링크/], [`<img src="${x.png}" srcset="b.png 2x" alt="">`, /srcset/],
+    ['<svg><a xlink:href="javascript:alert(1)"><text>가</text></a></svg>', /열리지 않는 링크/], ['<map><area href="javascript:alert(1)"></map>', /열리지 않는 링크/], ['<a href="https://example.com" xlink:href="javascript:alert(1)">가</a>', /열리지 않는 링크/],
+    ['<svg><a href="#"><animate attributeName="href" values="javascript:alert(1)"/></a></svg>', /주소를 바꾸는/], ['<svg><set attributeName="xlink:href" to="javascript:alert(1)"/></svg>', /주소를 바꾸는/],
+    [`<p style="background:image-set('a.png' 1x)">가</p>`, /다른 파일/], [`<style>p{background:-webkit-image-set("https://example.com/a.png" 1x)}</style>`, /다른 파일/], ['<p style="background:u\\72l(a.png)">가</p>', /다른 파일/],
+    ['<table background="https://example.com/a.png"></table>', /다른 파일/], ['<svg><rect fill="url(https://example.com/a.svg#b)"/></svg>', /다른 파일/], ['<svg><feImage href="https://example.com/a.png"/></svg>', /밖의 주소/], ['<svg><linearGradient href="https://example.com/a.svg#b"/></svg>', /다른 파일/],
   ]) {
     fs.writeFileSync(file, add(bad));
     const r = check(x, file);
@@ -162,6 +166,9 @@ test('밖의 것과 스크립트: 넣지 못하는 것은 까닭을 알리고 �
   fs.writeFileSync(file, add(`<img src="${path.relative(path.dirname(file), x.png).replaceAll('\\', '/')}" alt=""><a href="https://example.com">출처</a>`));
   pass(check(x, file));
   assert.ok(read(file).includes('src="data:image/png;base64,iVBORw0KGgo="'));
+  // 문서 안의 것을 가리키는 것과 글로 적은 주소는 막지 않는다
+  fs.writeFileSync(file, add('<svg><defs><linearGradient id="g"/><linearGradient id="h" href="#g"/></defs><rect fill="url(#g)"/><a href="https://example.com"><text>가</text></a></svg><p title="url(a.png)">url(a.png) 와 image-set() 은 CSS 입니다</p>'));
+  pass(check(x, file));
   const big = path.join(x.root, 'big.png');
   fs.writeFileSync(big, Buffer.alloc(7 * 1024 * 1024));
   fs.writeFileSync(file, add(`<img src="${big}" alt="">`));
@@ -172,8 +179,8 @@ test('저장 자리: 어디서 일하든 하네스의 docs, 같은 이름은 덮
   const x = ready(t);
   const away = path.join(x.root, '다른 폴더');
   fs.mkdirSync(away);
-  const run = (...args) => spawnSync(process.execPath, [path.join(x.repo, 'tools/report.mjs'), ...args], { cwd: away, encoding: 'utf8' });
-  const files = [1, 2, 3].map(() => /^만들었습니다: (.*)$/m.exec(run('new', 'qa', '같은 이름').stdout)[1]);
+  const run = (...args) => spawnSync(process.execPath, [path.join(x.repo, 'tools/report.mjs'), ...args], { cwd: away, encoding: 'utf8', env: { ...process.env, CLAUDE_CODE_AGENT: '' } });
+  const files = [1, 2, 3].map(() => /^만들었습니다: (.*)$/m.exec(run('new', 'qa', '같은 이름', '--by', 'direct').stdout)[1]);
   assert.equal(new Set(files).size, 3);
   assert.deepEqual(fs.readdirSync(away), []);
   for (const f of files) assert.equal(path.relative(path.join(x.repo, 'docs'), f).split(path.sep)[1], '직접 처리');
@@ -186,9 +193,9 @@ test('저장 자리: 어디서 일하든 하네스의 docs, 같은 이름은 덮
   assert.ok(read(r.file).includes('<meta name="doc-author" content="가 &amp; 나">'));
   const before = snap(x.root);
   for (const [args, why] of [
-    [['new', 'qa', '이름', '--by', 'nobody'], /nobody 이\(가\)/], [['new', 'none', '이름'], /종류는 이 가운데/], [['new', 'constructor', '이름'], /종류는 이 가운데/], [['new', 'qa', '..'], /이름을 적습니다/],
-    [['new', 'qa'], /쓰는 법/], [['new', 'uiux', '이름'], /--item/], [['new', 'qa', '이름', '--item', '가'], /쓰지 않습니다/], [['new', 'uiux', '이름', '--domain', '가', '--item', '나'], /API 명세에만/],
-    [['new', 'api', '이름', '--domain', '가'], /하나 이상/], [['new', 'api', '이름', '--item', '가', '--domain', '나', '--item', '다'], /앞에 적습니다/], [['new', 'qa', '이름', '--by'], /쓰는 법/],
+    [['new', 'qa', '이름', '--by', 'nobody'], /nobody 이\(가\)[\s\S]*one\(가 & 나\)/], [['new', 'qa', '이름'], /--by <내 id>[\s\S]*one\(가 & 나\)[\s\S]*--by direct/], [['new', 'none', '이름'], /종류는 이 가운데/], [['new', 'constructor', '이름'], /종류는 이 가운데/], [['new', 'qa', '..'], /이름을 적습니다/],
+    [['new', 'qa'], /쓰는 법/], [['new', 'uiux', '이름', '--by', 'one'], /--item/], [['new', 'qa', '이름', '--by', 'one', '--item', '가'], /쓰지 않습니다/], [['new', 'uiux', '이름', '--by', 'one', '--domain', '가', '--item', '나'], /API 명세에만/],
+    [['new', 'api', '이름', '--by', 'one', '--domain', '가'], /하나 이상/], [['new', 'api', '이름', '--item', '가', '--domain', '나', '--item', '다'], /앞에 적습니다/], [['new', 'qa', '이름', '--by'], /쓰는 법/],
     [['check', x.png], /docs 안의 보고서가 아닙니다/], [['check'], /쓰는 법/],
   ]) {
     const bad = run(...args);
@@ -196,6 +203,71 @@ test('저장 자리: 어디서 일하든 하네스의 docs, 같은 이름은 덮
     assert.match(bad.stderr, why, args.join(' '));
   }
   assert.deepEqual(snap(x.root), before);
+});
+
+test('팀원의 세션: --by 를 빼거나 direct 로 적어도 그 팀에 저장되고, 적은 팀원 id 가 먼저', (t) => {
+  const x = ready(t);
+  const team = (args, agent) => {
+    const r = x.run('report', x.repo, { args: ['new', 'qa', '이름', ...args], env: { CLAUDE_CODE_AGENT: agent } });
+    return /^보고서 · QA · (.*)$/m.exec(r.out)?.[1] ?? r.out;
+  };
+  assert.equal(team([], 'comments-1'), '채널 관리 · 소라');
+  assert.equal(team(['--by', 'direct'], 'comments-1'), '채널 관리 · 소라');
+  assert.equal(team(['--by', 'planner-1'], 'comments-1'), '개발 · 은별');
+  assert.equal(team(['--by', 'direct'], 'general-purpose'), '직접 처리 · Claude');
+  assert.match(team([], 'general-purpose'), /--by direct/);
+});
+
+test('글에 적은 {{name}}: 이름, 엔드포인트, 본문에 있어도 그대로 남음', (t) => {
+  const x = ready(t);
+  const { file } = make(x, 'api', '{{team}} 과 {{n}} 쓰는 법', ['--item', 'GET /a/{{id}}', '--item', 'GET /b/{{name}}/{{team}}']);
+  const text = read(file);
+  assert.equal(textOf(select(parse(text), 'title')[0]), '{{team}} 과 {{n}} 쓰는 법');
+  for (const s of ['GET /a/{{id}}', 'GET /b/{{name}}/{{team}}']) assert.ok(text.includes(s), s);
+  write(x, file);
+  fs.writeFileSync(file, read(file).replace('</main>', '<p>템플릿의 {{name}} 자리와 {{title}}</p></main>'));
+  pass(check(x, file));
+  assert.ok(read(file).includes('템플릿의 {{name}} 자리와 {{title}}'));
+});
+
+test('줄바꿈이 CRLF 인 초안: 쓰는 중 표시가 떨어져 목록에 나오고, 다시 검사해도 통과', async (t) => {
+  const x = ready(t);
+  const call = await serve(t, x);
+  const { file } = make(x, 'system', '윈도우에서 씀');
+  write(x, file);
+  fs.writeFileSync(file, read(file).replaceAll('\n', '\r\n'));
+  pass(check(x, file));
+  assert.ok(!read(file).includes('doc-draft'));
+  const { reports, drafts } = JSON.parse((await call('/api/reports')).body);
+  assert.deepEqual([reports.length, drafts], [1, 0]);
+  fs.writeFileSync(file, read(file).replaceAll('\n', '\r\n'));
+  pass(check(x, file));
+});
+
+test('검사: 목록에 나오지 않는 자리의 파일은 고치지 않음(날짜 꼴이 아닌 폴더, 숨김, 링크)', (t) => {
+  const x = ready(t);
+  const { file } = make(x, 'qa');
+  write(x, file);
+  const docs = path.join(x.repo, 'docs');
+  const out = path.join(x.root, 'out');
+  const spots = [path.join(docs, '메모/팀/가.html'), path.join(docs, '251399-0900/팀/가.html'), path.join(path.dirname(file), '.가.html'), path.join(out, '가.html')];
+  for (const f of spots) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.copyFileSync(file, f); }
+  const bad = spots.slice(0, 3);
+  if (process.platform !== 'win32') {
+    const day = path.dirname(path.dirname(file));
+    fs.symlinkSync(out, path.join(day, '링크팀'));
+    fs.symlinkSync(spots[3], path.join(path.dirname(file), '링크.html'));
+    fs.symlinkSync(day, path.join(docs, '260101-0000'));
+    bad.push(path.join(day, '링크팀/가.html'), path.join(path.dirname(file), '링크.html'), path.join(docs, '260101-0000', path.relative(day, file)));
+  }
+  const before = snap(x.root);
+  for (const f of bad) {
+    const r = check(x, f);
+    assert.equal(r.ok, false, f);
+    assert.match(r.out, /docs 안의 보고서가 아닙니다/, f);
+  }
+  assert.deepEqual(snap(x.root), before);
+  pass(check(x, file));
 });
 
 test('저장 자리: docs 가 다른 곳을 가리키는 링크면 그곳에 쓰지 않음', { skip: process.platform === 'win32' && '링크 권한이 없는 컴퓨터' }, (t) => {
@@ -356,11 +428,12 @@ test('스킬: 팀이 없어도 설치되고 본문이 짧으며, 하네스 폴�
   const skill = read(path.join(there, 'SKILL.md'));
   assert.deepEqual(fs.readdirSync(there), ['SKILL.md']);
   assert.ok(skill.replaceAll(x.repo.replaceAll('\\', '/'), '').length < 1500 && skill.split('\n').length <= 45);
+  assert.ok(skill.includes('--by direct'));
   assert.ok(skill.includes(`node "${x.repo.replaceAll('\\', '/')}/tools/report.mjs" new`));
   fs.copyFileSync(path.join(x.repo, 'harness/teams.sample.json'), path.join(x.repo, 'harness/teams.json'));
   pass(x.run('build'));
   assert.equal(read(path.join(there, 'SKILL.md')), skill);
-  for (const m of readHarness(x.repo).teams.flatMap((v) => v.members)) assert.ok(read(path.join(x.claude, `agents/${m.id}.md`)).includes(`\n내 id: ${m.id}\n`), m.id);
+  for (const m of readHarness(x.repo).teams.flatMap((v) => v.members)) assert.ok(read(path.join(x.claude, `agents/${m.id}.md`)).includes(`\n내 id: ${m.id} (보고서를 만들 때 \`--by ${m.id}\`)\n`), m.id);
   pass(x.run('uninstall'));
   assert.deepEqual(snap(x.home), {});
 });

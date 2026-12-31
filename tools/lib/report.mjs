@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DOCS } from './docs.mjs';
+import { DOCS, files, readFile } from './docs.mjs';
 import { readHarness, REPO } from './harness.mjs';
 import { all, escape, parse, select, textOf } from './html.mjs';
 import { KINDS, kindName, lacks, needText } from './kinds.mjs';
@@ -20,11 +20,21 @@ const skeleton = (kind) => part(`skeleton-${kind}.html`);
 // 윈도우와 맥에서 모두 쓸 수 있는 폴더 · 파일 이름
 const safe = (s) => s.normalize('NFC').replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g, '-').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '').slice(0, 60).trim();
 
+// 팀을 알리지 않으면 멈춘다. 빼도 되게 두면 작은 모델의 팀원이 빼먹어 엉뚱한 팀에 쌓인다.
 function writer(id) {
-  if (!id) return NOBODY;
-  for (const t of readHarness().teams) for (const m of t.members ?? []) if (m.id === id) return { team: t.name, author: m.name };
-  throw new Refused(`팀원 ${id} 이(가) harness/teams.json 에 없습니다`);
+  const members = readHarness().teams.flatMap((t) => (t.members ?? []).map((m) => ({ id: m.id, team: t.name, author: m.name })));
+  // claude --agent 로 켠 세션에는 Claude Code 가 팀원 id 를 넣어 준다(2.1.358 에서 확인. 맡겨서 부른 팀원에게는 없다)
+  const found = members.find((m) => m.id === id) ?? ((!id || id === 'direct') && members.find((m) => m.id === process.env.CLAUDE_CODE_AGENT));
+  if (found) return { team: found.team, author: found.author };
+  if (id === 'direct') return NOBODY;
+  const who = members.map((m) => `${m.id}(${m.author})`).join(', ') || '없음';
+  throw new Refused(`${id ? `팀원 ${id} 이(가) harness/teams.json 에 없습니다` : '누가 만드는지 적지 않아 만들지 않았습니다'}. 둘 가운데 하나를 붙여 다시 실행합니다.
+- 팀원으로 불려 일하는 중: --by <내 id>. 내 id 는 받은 지침의 「내 id」 줄에 있습니다. 팀원: ${who}
+- 팀원이 아닌 Claude 가 대화하며 직접 만듦: --by direct`);
 }
+
+// 한 번에 채운다. 차례로 바꾸면 이름에 적은 {{id}} 같은 글까지 채워진다
+const slots = (text, values) => text.replace(/\{\{(\w+)\}\}/g, (whole, key) => (Object.hasOwn(values, key) ? values[key] : whole));
 
 // 화면이나 엔드포인트의 수만큼 되풀이되는 블록을 채운다. groups 가 하나이고 이름이 없으면 도메인 없이 놓는다.
 function units(text, groups) {
@@ -39,7 +49,7 @@ function units(text, groups) {
   const split = Boolean(groups[0].name);
   if (split && !found.some((f) => f.slot === 'domain')) throw new Refused('--domain 은 API 명세에만 씁니다');
   const inner = Object.fromEntries(found.map((f) => [f.slot, f.inner]));
-  const fill = (s, n, name, id) => s.replaceAll('{{n}}', n).replaceAll('{{name}}', () => escape(name)).replaceAll('{{id}}', id);
+  const fill = (s, n, name, id) => slots(s, { n, name: escape(name), id });
   let n = 0;
   const numbered = groups.map((g) => g.items.map((name) => ({ name, n: ++n })));
   const items = (slot, list) => list.map((i) => fill(inner[slot], i.n, i.name, `item-${i.n}`)).join('\n');
@@ -60,9 +70,8 @@ export function create({ kind, name, by, groups = [], now = new Date() }) {
   const { team, author } = writer(by);
   const two = (n) => String(n).padStart(2, '0');
   const [mo, d, h, mi] = [now.getMonth() + 1, now.getDate(), now.getHours(), now.getMinutes()].map(two);
-  const text = units(skeleton(kind), groups)
-    .replace('<title>', `${DRAFT}<title>`).replaceAll('{{title}}', () => escape(name)).replaceAll('{{tools}}', '../../../tools/report')
-    .replaceAll('{{team}}', () => escape(team)).replaceAll('{{author}}', () => escape(author)).replaceAll('{{at}}', `${now.getFullYear()}-${mo}-${d} ${h}:${mi}`);
+  const own = { title: escape(name), tools: '../../../tools/report', team: escape(team), author: escape(author), at: `${now.getFullYear()}-${mo}-${d} ${h}:${mi}` };
+  const text = units(slots(skeleton(kind).replace('<title>', `${DRAFT}<title>`), own), groups);
   const dir = path.join(DOCS, `${two(now.getFullYear() % 100)}${mo}${d}-${h}${mi}`, safe(team) || NOBODY.team);
   fs.mkdirSync(dir, { recursive: true });
   // 목록은 링크를 따라가지 않으므로, 링크를 지나 다른 곳에 쓰면 보이지 않는 보고서가 된다
@@ -92,7 +101,12 @@ function samples(root) {
   return out;
 }
 
-const outside = (s) => /url\(\s*['"]?(?!data:|#)|@import/i.test(s);
+// CSS 가 다른 파일을 부르는가. u\\72l( 처럼 적은 글자도 풀어서 본다
+const plainCss = (css) => css.replace(/\\([0-9a-f]{1,6})\s?|\\(.)/gi, (_, x, c) => c ?? String.fromCodePoint(Math.min(parseInt(x, 16), 0x10FFFF)));
+const outside = (css) => /url\(\s*(?!['"]?(data:|#))|@import|image-set\(|\bsrc\(/i.test(plainCss(css));
+const PAINT = ['style', 'fill', 'stroke', 'filter', 'mask', 'clip-path', 'cursor', 'marker', 'marker-start', 'marker-mid', 'marker-end']; // CSS 값을 적는 속성
+const LINKS = ['href', 'xlink:href'];
+const DRAWN = ['image', 'use', 'feimage']; // href 의 파일을 그리는 svg 태그
 // 옆 파일을 안에 넣는다. 돌려주는 것: { text, problems }
 function pack(file, text, root) {
   const problems = [];
@@ -108,7 +122,7 @@ function pack(file, text, root) {
   };
   const embed = (n, key) => {
     const ref = n.attrs[key].trim();
-    if (/^data:/i.test(ref) || (ref.startsWith('#') && ['use', 'image'].includes(n.tag))) return;
+    if (/^data:/i.test(ref) || (ref.startsWith('#') && DRAWN.includes(n.tag))) return;
     if (/^([a-z][a-z0-9+.-]+:)?\/\//i.test(ref) && !/^file:/i.test(ref)) { say(n, `밖의 주소는 넣지 않습니다. 내려받은 파일의 경로를 적습니다(${ref})`); return; }
     const type = MEDIA[path.extname(ref).slice(1).toLowerCase()];
     if (!type) { say(n, `그림 · 영상 · 소리 파일이 아닙니다(${ref})`); return; }
@@ -121,7 +135,9 @@ function pack(file, text, root) {
   for (const n of all(root)) {
     const { tag, attrs } = n;
     if (Object.keys(attrs).some((k) => k.startsWith('on'))) say(n, '스크립트를 넣지 않습니다(on… 속성)');
-    if (attrs.style && outside(attrs.style)) say(n, 'style 에서 다른 파일을 부르지 않습니다');
+    for (const key of PAINT) if (attrs[key] && outside(attrs[key])) say(n, `${key} 에서 다른 파일을 부르지 않습니다`);
+    if (attrs.background !== undefined) say(n, 'background 속성으로 다른 파일을 부르지 않습니다');
+    if (['animate', 'set'].includes(tag) && /href|src/i.test(attrs.attributename ?? '')) say(n, '주소를 바꾸는 움직임을 넣지 않습니다');
     if (tag === 'link') {
       const name = path.basename(attrs.href ?? '');
       // 닫는 태그가 CSS 안에 없고 주석도 없어 한 줄로 이어도 뜻이 같다. 고칠 때 이 줄을 읽어도 잘려서 토큰이 덜 든다.
@@ -133,12 +149,13 @@ function pack(file, text, root) {
     } else if (tag === 'style') {
       if (outside(text.slice(n.inner, n.end))) say(n, '다른 파일을 부르지 않습니다');
     } else if (['iframe', 'object', 'embed', 'base', 'form', 'frame'].includes(tag) || (tag === 'meta' && attrs['http-equiv'])) say(n, '보고서에 쓰지 않는 태그입니다');
-    else if (tag === 'a' && attrs.href) {
-      const ref = attrs.href.trim();
-      if (/^#./.test(ref) ? !ids.has(ref.slice(1)) : ref !== '#' && !/^(https?:\/\/|mailto:|tel:)/i.test(ref)) say(n, `열리지 않는 링크입니다(${ref})`);
+    else if (tag === 'a' || tag === 'area') {
+      for (const ref of LINKS.map((k) => attrs[k]?.trim()).filter(Boolean)) if (/^#./.test(ref) ? !ids.has(ref.slice(1)) : ref !== '#' && !/^(https?:\/\/|mailto:|tel:)/i.test(ref)) say(n, `열리지 않는 링크입니다(${ref})`);
     } else {
       if (attrs.srcset) say(n, 'srcset 대신 src 에 그림 하나를 적습니다');
-      for (const key of ['src', 'poster', ...(['image', 'use'].includes(tag) ? ['href', 'xlink:href'] : [])]) if (attrs[key] !== undefined) embed(n, key);
+      const loads = DRAWN.includes(tag);
+      for (const key of ['src', 'poster', ...(loads ? LINKS : [])]) if (attrs[key] !== undefined) embed(n, key);
+      if (!loads) for (const key of LINKS) if (attrs[key] && !attrs[key].trim().startsWith('#')) say(n, `${key} 에서 다른 파일을 부르지 않습니다`);
     }
   }
   for (const [a, b, s] of edits.sort((x, y) => y[0] - x[0])) text = text.slice(0, a) + s + text.slice(b);
@@ -148,9 +165,10 @@ function pack(file, text, root) {
 // 문제가 하나라도 있으면 파일을 그대로 두고 문제만 돌려준다.
 export function finish(given) {
   const file = path.resolve(given ?? '');
-  const inside = path.relative(DOCS, file).split(path.sep);
-  if (!given || inside.length !== 3 || inside[0] === '..' || !file.endsWith('.html') || !fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) throw new Refused(`docs 안의 보고서가 아닙니다: ${given ?? ''}`);
-  const text = fs.readFileSync(file, 'utf8');
+  // 화면의 목록과 같은 기준이다. 링크를 지나 docs 밖을 고치거나, 다 됐다고 하고 목록에 없는 일이 없다
+  if (!files().includes(path.relative(DOCS, file).split(path.sep).join('/'))) throw new Refused(`docs 안의 보고서가 아닙니다: ${given ?? ''}\n「만들었습니다」에 나온 경로를 그대로 적습니다(docs/<날짜-시각>/<팀>/<이름>.html, 링크는 안 됨)`);
+  // 윈도우의 편집기가 CRLF 로 저장해도 쓰는 중 표시와 스크립트를 같은 글로 본다
+  const text = readFile(file).toString('utf8').replaceAll('\r\n', '\n');
   const root = parse(text);
   const kind = select(root, 'meta[name=doc-kind]')[0]?.attrs.content;
   if (!Object.hasOwn(KINDS, kind ?? '')) throw new Refused('<head> 의 doc-kind 가 바뀌었거나 없습니다. 보고서를 새로 만들어 옮깁니다');
@@ -158,8 +176,6 @@ export function finish(given) {
   const was = samples(parse(skeleton(kind)));
   const same = [...samples(root)].filter(([key]) => was.has(key)).map(([, shown]) => `견본이 남음: ${shown.length > 60 ? `${shown.slice(0, 60)}…` : shown}`);
   problems.push(...same.slice(0, 20), ...(same.length > 20 ? [`견본이 남음: 그 밖에 ${same.length - 20}곳`] : []));
-  const left = text.match(/\{\{(title|team|author|at|n|name|id|tools)\}\}/);
-  if (left) problems.push(`채우지 않은 자리: ${left[0]}`);
   const packed = pack(file, text, root);
   problems.push(...packed.problems);
   const title = select(root, 'h1')[0] && textOf(select(root, 'h1')[0]);

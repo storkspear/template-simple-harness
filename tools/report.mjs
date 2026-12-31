@@ -3,7 +3,7 @@ import { create, finish, Refused } from './lib/report.mjs';
 import { KINDS, kindName } from './lib/kinds.mjs';
 
 const USAGE = `쓰는 법
-  node tools/report.mjs new <종류> "<이름>" [--by <팀원 id>] [--item "<화면이나 엔드포인트>"]… [--domain "<도메인>" --item …]…
+  node tools/report.mjs new <종류> "<이름>" --by <팀원 id 또는 direct> [--item "<화면이나 엔드포인트>"]… [--domain "<도메인>" --item …]…
   node tools/report.mjs check "<파일>"
 종류
 ${Object.keys(KINDS).map((id) => `  ${id.padEnd(20)}${kindName(id)}`).join('\n')}`;
