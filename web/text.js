@@ -20,6 +20,7 @@ const PATHS = {
   team: '<circle cx="5.6" cy="5.4" r="2.3"/><path d="M1.6 13c.2-2.6 1.8-4 4-4s3.8 1.4 4 4M10.4 3.3a2.2 2.2 0 0 1 0 4.2M11.8 9.4c1.5.5 2.4 1.8 2.6 3.6"/>',
   search: '<circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4l3.6 3.6"/>',
   copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M3.5 10.5h-1v-8h8v1"/>',
+  out: '<path d="M6.5 3H3v10h10V9.5M9.5 2.5h4v4M13.2 2.8L7.5 8.5"/>',
   down: '<path d="M4.5 6.5L8 10l3.5-3.5"/>',
   bang: '<path d="M8 3.4v5.4M8 12v.1"/>',
   turn: '<path d="M8 2a6 6 0 1 1-6 6"/>',
@@ -41,9 +42,23 @@ const PATHS = {
   'job:designer': '<path d="M8 2a6 6 0 1 0 0 12c1.3 0 1.6-.9 1.1-1.8-.5-1 .1-2 1.3-2H12a2 2 0 0 0 2-2C14 4.7 11.3 2 8 2zM5 8.2v.1M6.3 5.2v.1M9.8 5.2v.1"/>',
   'job:developer': '<path d="M5 4L1.5 8 5 12M11 4l3.5 4-3.5 4M9 3L7 13"/>',
   'job:qa': '<path d="M8 1.7l5.5 2v4.3c0 3.2-2.3 5.3-5.5 6.3-3.2-1-5.5-3.1-5.5-6.3V3.7zM5.5 8l1.9 1.9L10.7 6.3"/>',
+  // 보고서 종류의 그림. 보고서 머리에 있는 것과 같다.
+  'kind:qa': '<path d="M8 1.75 13.25 3.5v4.25c0 3.1-2.2 5.4-5.25 6.5-3.05-1.1-5.25-3.4-5.25-6.5V3.5z"/><path d="m5.6 8 1.7 1.7 3.2-3.4"/>',
+  'kind:analysis': '<path d="M2.5 13.5h11M4 11V8M7 11V4.5M10 11V6.5M13 11V9"/>',
+  'kind:market': '<path d="M4 2.5v11M8 4v9M12 2v8" stroke-width="1.3"/><rect x="2.75" y="5" width="2.5" height="5" rx=".5" fill="currentColor"/><rect x="6.75" y="6.5" width="2.5" height="4" rx=".5" stroke-width="1.3"/><rect x="10.75" y="3.5" width="2.5" height="4.5" rx=".5" fill="currentColor"/>',
+  'kind:research': '<rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/>',
+  'kind:general': '<rect x="2.5" y="2" width="11" height="12" rx="1.5"/><path d="M5 5.5h6M5 8h6M5 10.5h3.5"/>',
+  'kind:idea': '<path d="M8 1.75a4.25 4.25 0 0 0-2.5 7.7V11h5V9.45A4.25 4.25 0 0 0 8 1.75zM6 13.25h4"/>',
+  'kind:moodboard': '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><circle cx="6" cy="6.25" r="1.25" stroke-width="1.3"/><path d="m2.5 12 3.75-3.5 2.75 2.5 2-1.75 2.5 2.25"/>',
+  'kind:uiux': '<rect x="1.75" y="2.5" width="8.5" height="7" rx="1"/><rect x="10.5" y="6.5" width="3.75" height="7" rx="1"/><path d="M4 5h4M4 7h2.5"/>',
+  'kind:api': '<path d="M5.5 3.5 2 8l3.5 4.5M10.5 3.5 14 8l-3.5 4.5"/>',
+  'kind:guide': '<circle cx="4" cy="3.5" r="1.75"/><circle cx="4" cy="12.5" r="1.75"/><path d="M4 5.25v5.5M7.5 3.5h6M7.5 12.5h6M7.5 8h4"/>',
+  'kind:system': '<rect x="1.75" y="2" width="5" height="4" rx="1"/><rect x="9.25" y="2" width="5" height="4" rx="1"/><rect x="5.5" y="10" width="5" height="4" rx="1"/><path d="M4.25 6v2h7.5V6M8 8v2"/>',
+  'kind:plan': '<path d="M5 2.5h5.5L13 5v8.5H5z"/><path d="M3 4.5v11h7.5" transform="translate(0 -1.5)"/>',
 };
 export const icon = (name) => `<svg class="i" viewBox="0 0 16 16" aria-hidden="true">${PATHS[name]}</svg>`;
 export const jobIcon = (job) => icon(Object.hasOwn(PATHS, `job:${job}`) ? `job:${job}` : 'person');
+export const kindIcon = (kind) => icon(Object.hasOwn(PATHS, `kind:${kind}`) ? `kind:${kind}` : 'doc');
 
 export const inline = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
 const cells = (line) => line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((s) => s.trim().replaceAll('\\|', '|'));

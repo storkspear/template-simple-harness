@@ -1,7 +1,8 @@
 // 내 하네스: 서버가 읽어 준 구성을 배선도로 보인다. 고칠 수 있는 것은 직업의 모델뿐이다.
-import { build, CORE, IDLE, MODEL, overLimit } from './model.js';
+import { build, CORE, IDLE, isLong, MODEL, overLimit } from './model.js';
 import { broken, diagram } from './diagram.js';
 import { kindOf, panel } from './panel.js';
+import { ALL, DOCS, docsList, docsMenu, docsPanel, valueOf } from './docs.js';
 import { esc, icon, T } from './text.js';
 
 const $ = (s, root = document) => root.querySelector(s);
@@ -97,7 +98,7 @@ function redraw(member, smooth) {
 
 // 고른 것과 그 가지, 이어진 선만 또렷하게
 function light() {
-  world.classList.toggle('chosen', Boolean(selected));
+  world.classList.toggle('chosen', Boolean(selected) && selected !== DOCS); // 보고서는 배선도의 것이 아니라 흐리게 할 것이 없다
   $$('.on:not(.bus, .spur)', world).forEach((e) => e.classList.remove('on'));
   const on = (q) => $$(q, world).forEach((e) => e.classList.add('on'));
   const line = (key) => on(`[data-wire="${key}"]`);
@@ -125,15 +126,47 @@ function light() {
 const hiddenBehind = (more) => tab.includes(':') && more.dataset.go.startsWith(`${selected}/${kindOf(tab)}`)
   && !$$('[data-go]:not([data-more])', world).some((e) => e.dataset.go === address());
 
-// 긴 목록에서 찾기: 이름과 설명에 낱말이 모두 든 줄만 남긴다
-const rows = () => $$('.rows li:not([hidden]) button', detail);
+// 긴 목록에서 찾기: 이름과 설명에 낱말이 모두 든 줄만 남긴다. 보고서는 고른 팀과 종류로도 거른다.
+const rows = () => $$('.rows li:not([hidden]) :is(button, a)', detail);
+const pick = { team: '', kind: '' };
 function find() {
   const words = $('#find', detail).value.toLowerCase().split(/\s+/).filter(Boolean);
   for (const li of $$('.rows li', detail)) {
-    const text = li.textContent.toLowerCase();
-    li.hidden = !words.every((w) => text.includes(w));
+    const text = ($('.two', li) ?? li).textContent.toLowerCase();
+    li.hidden = !words.every((w) => text.includes(w)) || Object.keys(li.dataset).some((by) => pick[by] && pick[by] !== li.dataset[by]);
   }
-  $('.none', detail).hidden = rows().length > 0;
+  for (const day of $$('.day', detail)) day.hidden = !$('li:not([hidden])', day);
+  for (const button of $$('[data-pick]', detail)) {
+    const value = pick[button.dataset.pick];
+    $('.t', button).textContent = value || ALL[button.dataset.pick];
+    button.toggleAttribute('data-on', Boolean(value));
+  }
+  const none = $('.none', detail);
+  if (none) none.hidden = rows().length > 0;
+  if (selected === DOCS) count();
+}
+
+// 상세의 글을 새로 그린다. 찾던 말과 자리는 그대로 둔다.
+function fill() {
+  const scroll = $('.text', detail)?.scrollTop ?? 0;
+  if ($('#find', detail)) finding.scroll = scroll;
+  const before = detail.dataset.of;
+  const p = selected === DOCS ? docsPanel(docs) : panel(model, selected, tab);
+  tab = p.tab;
+  detail.innerHTML = p.html;
+  detail.dataset.of = address();
+  const text = $('.text', detail);
+  const current = $('.current', text);
+  const input = $('#find', detail);
+  if (input) {
+    const of = address();
+    if (finding.of !== of) finding = { of, query: '', scroll: 0, last: '' };
+    input.value = finding.query;
+    find();
+    text.scrollTop = finding.scroll;
+  } else if (current) text.scrollTop = current.offsetTop;
+  else if (before === detail.dataset.of) text.scrollTop = scroll;
+  if (selected === DOCS && !input) count();
 }
 
 const address = () => selected + (tab && tab !== 'rules' ? `/${tab}` : '');
@@ -142,26 +175,9 @@ function draw({ smooth = true, refit = true } = {}) {
   sizePanel();
   side.classList.toggle('open', Boolean(selected));
   side.inert = !selected;
-  if (selected) {
-    const scroll = $('.text', detail)?.scrollTop ?? 0;
-    if ($('#find', detail)) finding.scroll = scroll;
-    const before = detail.dataset.of;
-    const p = panel(model, selected, tab);
-    tab = p.tab;
-    detail.innerHTML = p.html;
-    detail.dataset.of = address();
-    const text = $('.text', detail);
-    const current = $('.current', text);
-    const input = $('#find', detail);
-    if (input) {
-      const of = address();
-      if (finding.of !== of) finding = { of, query: '', scroll: 0, last: '' };
-      input.value = finding.query;
-      find();
-      text.scrollTop = finding.scroll;
-    } else if (current) text.scrollTop = current.offsetTop;
-    else if (before === detail.dataset.of) text.scrollTop = scroll;
-  }
+  // 보고서 목록은 loadDocs 가 바뀐 것만 고친다. 창 크기가 바뀔 때마다 새로 그리면 폰에서 자판이 뜨며 찾기가 닫힌다.
+  if (selected && !(selected === DOCS && detail.dataset.of === DOCS)) fill();
+  $('#docs button').setAttribute('aria-pressed', selected === DOCS);
   light();
   for (const e of $$('button[data-go]', world)) {
     const pressed = e.matches('.node, .chip.team') ? e.dataset.go === selected
@@ -184,20 +200,21 @@ function select(go) {
 function close() { selected = ''; tab = ''; draw(); }
 const focus = (where, attr, value) => $(`[data-${attr}="${CSS.escape(value)}"]`, where)?.focus({ preventScroll: true });
 
-async function read() {
-  const res = await fetch('/api/harness');
+async function read(url = '/api/harness') {
+  const res = await fetch(url);
   const text = await res.text();
   const data = JSON.parse(text);
   if (!res.ok) throw new Error(data.error);
   return { text, data };
 }
 const OFFLINE = '화면을 켠 프로그램이 꺼져 있습니다.';
-const reason = (e) => (e instanceof TypeError ? OFFLINE : e.message);
+const OUTDATED = '화면을 켠 프로그램이 예전 것입니다. 껐다가 다시 켜 주세요.'; // 켜 둔 채로 하네스를 새로 받으면 없는 주소라는 글이 온다
+const reason = (e) => (e instanceof TypeError ? OFFLINE : e instanceof SyntaxError ? OUTDATED : e.message);
 function stats() {
   const used = model.catalog.length - model.idle.length;
   $('#stats').innerHTML = [['팀', model.teams.length], ['팀원', model.all.length], ['MCP', `${used} / ${model.catalog.length}`], ['스킬', model.skillCount]].map(([k, v]) => `<span>${T(k)}<b>${T(v)}</b></span>`).join('');
 }
-const exists = (id) => Boolean(model.byId(id) || model.teamOf(id) || id === CORE || (id === IDLE && model.idle.length));
+const exists = (id) => Boolean(model.byId(id) || model.teamOf(id) || id === CORE || id === DOCS || (id === IDLE && model.idle.length));
 // 서버가 새로 준 구성으로 바꾼다. 보던 자리는 그대로 둔다.
 function take(data) {
   model = build(data);
@@ -206,6 +223,41 @@ function take(data) {
   stats();
   draw({ smooth: false, refit: false });
 }
+
+// 보고서: 목록을 열 때와 화면에 돌아올 때 다시 읽는다
+let docs = { reports: [], broken: [], trouble: '', ready: false };
+let loading = false;
+function count() {
+  const [all, shown] = [docs.reports.length, rows().length];
+  $('header .job', detail).textContent = all === 0 ? '' : shown === all ? `${all}개` : `${all}개 중 ${shown}개`;
+}
+async function loadDocs() {
+  if (loading) return;
+  loading = true;
+  let next;
+  try {
+    const { text, data: { reports, broken: lost } } = await read('/api/reports');
+    const top = lost.find((b) => b.path === ''); // docs 폴더 자체를 읽지 못한 것은 없는 것이 아니다
+    next = { reports, broken: lost, trouble: top?.error ?? '', text };
+  } catch (e) { next = { reports: [], broken: [], trouble: reason(e), text: reason(e) }; }
+  loading = false;
+  next.text += new Date().toDateString(); // 자정이 지나면 「오늘」 이 바뀐다
+  if (selected !== DOCS || next.text === docs.text) return;
+  docs = { ...next, ready: true };
+  if (!docs.trouble) for (const by of Object.keys(pick)) if (!docs.reports.some((r) => valueOf[by](r) === pick[by])) pick[by] = '';
+  const at = document.activeElement?.closest('.doc')?.getAttribute('href');
+  // 찾는 중인 입력란은 다시 그리지 않는다(한글을 쓰는 중이면 글자가 깨진다)
+  if (Boolean($('#find', detail)) === isLong(docs.reports)) {
+    $('.docs-list', detail).innerHTML = docsList(docs);
+    if ($('#find', detail)) find();
+    else count();
+  } else {
+    closeMenu(); // 여섯 개 이하로 줄면 거르는 단추가 없어진다
+    fill();
+  }
+  if (at) $(`.doc[href="${CSS.escape(at)}"]`, detail)?.focus({ preventScroll: true });
+}
+for (const type of ['focus', 'visibilitychange']) addEventListener(type, () => { if (selected === DOCS && !document.hidden) loadDocs(); });
 
 // 상한 점검(규칙서와 미리 싣는 스킬): 들어올 때 한 번, 그 뒤로는 단추를 누를 때만 다시 읽는다
 const checkBox = $('#check');
@@ -254,34 +306,47 @@ async function inspect(load) {
   if (found()) showFound();
 }
 
-// 모델 고르기: 누른 이름표 아래에 열리고, 고르면 바로 규칙서에 적힌다
-let changing = false;
-const chipOf = (id) => $(`[data-model="${id}"]`, world);
-function openMenu(id, error = '') {
-  const m = model.byId(id);
-  const same = model.all.filter((n) => n.job === m.job).length;
-  menu.innerHTML = `<p><b>${esc(m.label)}</b>${same > 1 ? `이 직업의 팀원 ${same}명에게 같이 적용` : ''}</p>${Object.entries(MODEL).map(([value, label]) => `<button role="menuitemradio" aria-checked="${value === m.model}" data-value="${value}">${T(label)}${value === m.model ? icon('check') : ''}</button>`).join('')}${error ? `<p class="bad" role="alert">바꾸지 못했습니다. ${esc(error)}</p>` : ''}`;
-  menu.dataset.of = id;
-  menu.setAttribute('aria-label', `${m.label}의 모델`);
+// 고르는 목록은 하나다. 누른 단추 아래에 열리고, 모델 고르기와 보고서 거르기가 같이 쓴다.
+const opener = () => $(`[data-${menu.dataset.by}="${menu.dataset.of}"]`); // 배선도는 다시 그려지므로 그때마다 찾는다
+function openMenu(by, of, says, html) {
+  menu.innerHTML = html;
+  Object.assign(menu.dataset, { by, of });
+  menu.setAttribute('aria-label', says);
   menu.hidden = false;
-  const chip = chipOf(id);
-  chip.setAttribute('aria-expanded', 'true');
-  const at = chip.getBoundingClientRect();
+  const button = opener();
+  button.setAttribute('aria-expanded', 'true');
+  const at = button.getBoundingClientRect();
   const { offsetWidth: w, offsetHeight: h } = menu;
   menu.style.left = `${Math.max(8, Math.min(at.left, innerWidth - w - 8))}px`;
   menu.style.top = `${Math.max(8, at.bottom + 6 + h > innerHeight - 8 ? at.top - 6 - h : at.bottom + 6)}px`;
   $('[aria-checked=true]', menu).focus({ preventScroll: true });
 }
-function closeMenu() {
+function closeMenu(back = false) {
   if (menu.hidden) return;
-  chipOf(menu.dataset.of)?.setAttribute('aria-expanded', 'false');
+  opener()?.setAttribute('aria-expanded', 'false');
   menu.hidden = true;
+  if (back) opener()?.focus({ preventScroll: true });
+}
+function choose(value) {
+  if (menu.dataset.by === 'model') { setModel(value); return; }
+  pick[menu.dataset.of] = value;
+  find();
+  $('.text', detail).scrollTop = 0;
+  closeMenu(true);
+}
+
+// 모델은 고르면 바로 규칙서에 적힌다
+let changing = false;
+function openModel(id, error = '') {
+  const m = model.byId(id);
+  const same = model.all.filter((n) => n.job === m.job).length;
+  openMenu('model', id, `${m.label}의 모델`, `<p><b>${esc(m.label)}</b>${same > 1 ? `이 직업의 팀원 ${same}명에게 같이 적용` : ''}</p>${Object.entries(MODEL).map(([value, label]) => `<button role="menuitemradio" aria-checked="${value === m.model}" data-value="${value}">${T(label)}${value === m.model ? icon('check') : ''}</button>`).join('')}${error ? `<p class="bad" role="alert">바꾸지 못했습니다. ${esc(error)}</p>` : ''}`);
 }
 async function setModel(value) {
   const id = menu.dataset.of;
   const m = model.byId(id);
   if (changing) return;
-  if (value === m.model) { closeMenu(); chipOf(id).focus({ preventScroll: true }); return; }
+  if (value === m.model) { closeMenu(true); return; }
   changing = true;
   menu.setAttribute('aria-busy', 'true');
   let error = '';
@@ -294,8 +359,8 @@ async function setModel(value) {
   } catch (e) { error = reason(e); }
   changing = false;
   menu.removeAttribute('aria-busy');
-  if (error) openMenu(id, error);
-  else chipOf(id)?.focus({ preventScroll: true });
+  if (error) openModel(id, error);
+  else opener()?.focus({ preventScroll: true });
 }
 
 async function copy(button) {
@@ -351,12 +416,19 @@ addEventListener('click', (e) => {
   const wasFound = Boolean(found());
   const picked = go && hit('#found');
   closeFound();
-  const chip = hit('[data-model]');
-  const was = menu.hidden ? '' : menu.dataset.of;
-  if (hit('#menu')) { if (hit('[data-value]')) setModel(hit('[data-value]').dataset.value); return; }
+  const chip = hit('[data-model], [data-pick]');
+  const was = menu.hidden ? null : opener();
+  if (hit('#menu')) { if (hit('[data-value]')) choose(hit('[data-value]').dataset.value); return; }
   closeMenu();
-  if (chip) { if (chip.dataset.model !== was) openMenu(chip.dataset.model); }
-  else if (hit('[data-copy]')) copy(hit('[data-copy]'));
+  if (chip) {
+    const { model: id, pick: by } = chip.dataset;
+    if (chip === was) return;
+    if (by) openMenu('pick', by, by === 'team' ? '팀 고르기' : '종류 고르기', docsMenu(docs.reports, by, pick[by]));
+    else openModel(id);
+  } else if (hit('[data-docs]')) {
+    if (selected === DOCS) close();
+    else { select(DOCS); loadDocs(); }
+  } else if (hit('[data-copy]')) copy(hit('[data-copy]'));
   else if (hit('#theme button')) {
     root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
     store.set('harness-theme', root.dataset.theme);
@@ -380,13 +452,19 @@ addEventListener('click', (e) => {
     else focus(detail, 'tab', 'back' in button.dataset && finding.last ? finding.last : button.dataset.tab);
   } else if (hit('[data-close]') || (selected && !was && !wasFound && hit('#canvas') && !hit('.box'))) leave();
 });
-function leave() { const from = selected; close(); focus(world, 'go', from); }
+function leave() {
+  const from = selected;
+  close();
+  if (from === DOCS) $('#docs button').focus({ preventScroll: true });
+  else focus(world, 'go', from);
+}
 menu.addEventListener('keydown', (e) => {
   const list = $$('button', menu);
   const i = list.indexOf(document.activeElement);
   const to = { ArrowDown: (i + 1) % list.length, ArrowUp: (i - 1 + list.length) % list.length, Home: 0, End: list.length - 1 }[e.key];
   if (to !== undefined) list[to].focus();
-  else if (e.key === 'Escape' || e.key === 'Tab') { closeMenu(); chipOf(menu.dataset.of).focus({ preventScroll: true }); } else return;
+  else if (e.key === 'Escape' || e.key === 'Tab') closeMenu(true);
+  else return;
   e.preventDefault();
   e.stopPropagation();
 });
@@ -402,16 +480,16 @@ detail.addEventListener('input', (e) => {
   find();
   $('.text', detail).scrollTop = 0;
 });
-// 긴 목록: 위아래 화살표로 옮겨 다니고, 첫 줄에서 위로 가면 찾기로 돌아간다
+// 목록: 위아래 화살표로 옮겨 다니고, 첫 줄에서 위로 가면 찾기로 돌아간다
 detail.addEventListener('keydown', (e) => {
   const input = $('#find', detail);
-  if (!input || e.isComposing || !(e.target === input || e.target.closest('.rows'))) return;
+  if (e.isComposing || !(e.target === input || e.target.closest('.rows'))) return;
   const list = rows();
   const i = list.indexOf(e.target);
   const to = { ArrowDown: Math.min(i + 1, list.length - 1), ArrowUp: i - 1, ...(i < 0 ? {} : { Home: 0, End: list.length - 1 }) }[e.key];
   if (to === undefined) return;
   e.preventDefault();
-  (list[to] ?? input).focus();
+  (list[to] ?? input)?.focus();
 });
 
 // 상세의 왼쪽 가장자리를 끌거나 화살표로 넓힌다
@@ -439,6 +517,7 @@ try {
   const first = await read();
   model = build(first.data);
   stats();
+  $('#docs').innerHTML = `<button data-docs title="보고서" aria-label="보고서" aria-pressed="false">${icon('doc')}${T('보고서')}</button>`;
   checkBox.innerHTML = '<button aria-haspopup="true" aria-expanded="false"></button>';
   inspect(() => first);
   let start = '';
@@ -449,6 +528,7 @@ try {
   const { go } = model.byId(id)?.team ?? {};
   if (tab === 'team' && model.teamOf(go)) selected = go;
   draw({ smooth: false });
+  if (selected === DOCS) loadDocs();
   addEventListener('resize', () => draw({ smooth: false }));
 } catch (e) {
   view = broken(e.message, narrow());
