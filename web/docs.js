@@ -29,8 +29,10 @@ const row = (r) => `<li data-team="${esc(r.team)}" data-kind="${esc(short(r))}">
 export function docsList({ reports, broken, trouble, ready }, now = new Date()) {
   if (!ready) return '';
   if (trouble) return `<div class="empty" role="alert"><p>보고서 목록을 읽지 못했습니다.</p><p class="why">${esc(trouble)}</p></div>`;
-  const lost = broken.length ? `<p class="lost" title="${esc(broken.map((b) => `${b.path}: ${b.error}`).join('\n'))}">읽지 못한 파일 ${broken.length}개</p>` : '';
-  if (!reports.length) return `<div class="empty"><p>아직 보고서가 없습니다.</p><button class="say-copy" data-copy="${SAY}" title="복사해서 Claude Code 에 붙여 넣기">${icon('copy')}<span>${SAY}</span></button></div>${lost}`;
+  const why = broken.map((b) => `${b.path}: ${b.error}`);
+  const lost = why.length ? `<p class="lost" title="${esc(why.join('\n'))}">읽지 못한 파일 ${why.length}개</p>` : '';
+  if (!reports.length && lost) return `<div class="empty" role="alert"><p>보고서 파일 ${why.length}개를 읽지 못했습니다.</p><p class="why" title="${esc(why.join('\n'))}">${esc([...why.slice(0, 3), ...(why.length > 3 ? [`그 밖에 ${why.length - 3}개`] : [])].join('\n'))}</p></div>`;
+  if (!reports.length) return `<div class="empty"><p>아직 보고서가 없습니다.</p><button class="say-copy" data-copy="${SAY}" title="복사해서 Claude Code 에 붙여 넣기">${icon('copy')}<span>${SAY}</span></button></div>`;
   const days = new Map();
   for (const r of reports) days.set(r.at.slice(0, 10), [...(days.get(r.at.slice(0, 10)) ?? []), r]);
   return `${[...days].map(([key, list]) => `<section class="day"><h3><b>${esc(key.slice(5).split('-').map(Number).join('.'))}</b><i>${dayName(key, now)}</i></h3><ul class="rows">${list.map(row).join('')}</ul></section>`).join('')}<p class="none" role="status" hidden>찾는 보고서가 없습니다.</p>${lost}`;
@@ -46,7 +48,7 @@ export const docsPanel = (docs, now) => ({ tab: 'rules', html: `
 
 // 거르는 목록: 지금 있는 팀과 종류만, 몇 개인지와 함께
 export function docsMenu(reports, by, chosen) {
-  const item = (value, text, n) => `<button role="menuitemradio" aria-checked="${value === chosen}" data-value="${esc(value)}">${T(text)}<span class="n">${T(n)}</span></button>`;
+  const item = (value, text, n) => `<button role="menuitemradio" aria-checked="${value === chosen}" data-value="${esc(value)}" title="${esc(text)}">${T(text)}<span class="n">${T(n)}</span></button>`;
   const items = (list) => [...new Set(list.map(valueOf[by]))].map((v) => item(v, v, list.filter((r) => valueOf[by](r) === v).length)).join('');
   const all = item('', ALL[by], reports.length);
   if (by === 'team') return all + items(reports);

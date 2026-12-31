@@ -118,7 +118,11 @@ test('보고서의 상태: 읽는 중 · 없음 · 읽기 실패 · 읽지 못�
   assert.doesNotMatch(failed, /아직/);
   const broken = [{ path: '261231-1000/개발/가.html', error: '종류 없음' }];
   assert.match(docsList(docs(many(1), { broken }), NOW), /title="261231-1000\/개발\/가\.html: 종류 없음">읽지 못한 파일 1개<\/p>$/);
-  assert.match(docsList(docs([], { broken }), NOW), /아직 보고서가 없습니다.*읽지 못한 파일 1개/s);
+  const only = docsList(docs([], { broken }), NOW);
+  assert.match(only, /<div class="empty" role="alert"><p>보고서 파일 1개를 읽지 못했습니다\.<\/p><p class="why"[^>]*>261231-1000\/개발\/가\.html: 종류 없음<\/p><\/div>$/);
+  assert.doesNotMatch(only, /아직|class="lost"/);
+  const five = docsList(docs([], { broken: Array.from({ length: 5 }, (_, i) => ({ path: `p${i}`, error: '왜' })) }), NOW);
+  assert.match(five, /파일 5개를.*>p0: 왜\np1: 왜\np2: 왜\n그 밖에 2개<\/p>/s);
   assert.doesNotMatch(docsList(docs(many(1)), NOW), /읽지 못한/);
 });
 
@@ -128,6 +132,7 @@ test('보고서 거르는 목록: 있는 것만 수와 함께, 종류는 보고�
   assert.match(docsMenu(list, 'kind', '시장 분석'), /aria-checked="true" data-value="시장 분석"/);
   assert.equal(strip(docsMenu(list, 'team', '')), '모든 팀 4 마케팅 1 개발 3');
   assert.match(docsMenu(list, 'team', ''), /aria-checked="true" data-value=""/);
+  assert.match(docsMenu(list, 'team', ''), /data-value="마케팅" title="마케팅"/);
 });
 
 test('보고서의 종류 그림: 서버의 종류마다 하나씩 있음', () => {
