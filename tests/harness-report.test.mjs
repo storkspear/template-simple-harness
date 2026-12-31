@@ -150,7 +150,7 @@ test('밖의 것과 스크립트: 넣지 못하는 것은 까닭을 알리고 �
     ['<img src="https://example.com/a.png" alt="">', /밖의 주소/], ['<img src="//example.com/a.png" alt="">', /밖의 주소/], ['<img src="none.png" alt="">', /파일이 없습니다/],
     ['<img src="/etc/hosts" alt="">', /그림 · 영상 · 소리 파일이 아닙니다/], ['<script>fetch("/api/model")</script>', /스크립트/], ['<script src="https://example.com/a.js"></script>', /스크립트/],
     ['<p onclick="a()">가</p>', /스크립트/], ['<iframe src="https://example.com"></iframe>', /쓰지 않는 태그/], ['<link rel="stylesheet" href="https://example.com/a.css">', /스타일이나 글꼴/],
-    ['<style>p{background:url(a.png)}</style>', /다른 파일/], ['<p style="background:url(a.png)">가</p>', /다른 파일/], ['<a href="other.html">가</a>', /열리지 않는 링크/], ['<a href="#none">가</a>', /열리지 않는 링크/],
+    ['<style>p{background:url(a.png)}</style>', /다른 파일/], ['<p style="background:url(a.png)">가</p>', /다른 파일/], ['<p style="background:url( a.png )">가</p>', /다른 파일/], [`<p style="background:url( 'https://example.com/a.png' )">가</p>`, /다른 파일/], ['<a href="other.html">가</a>', /열리지 않는 링크/], ['<a href="#none">가</a>', /열리지 않는 링크/],
     ['<a href="javascript:alert(1)">가</a>', /열리지 않는 링크/], [`<img src="${x.png}" srcset="b.png 2x" alt="">`, /srcset/],
     ['<svg><a xlink:href="javascript:alert(1)"><text>가</text></a></svg>', /열리지 않는 링크/], ['<map><area href="javascript:alert(1)"></map>', /열리지 않는 링크/], ['<a href="https://example.com" xlink:href="javascript:alert(1)">가</a>', /열리지 않는 링크/],
     ['<svg><a href="#"><animate attributeName="href" values="javascript:alert(1)"/></a></svg>', /주소를 바꾸는/], ['<svg><set attributeName="xlink:href" to="javascript:alert(1)"/></svg>', /주소를 바꾸는/],
@@ -167,7 +167,7 @@ test('밖의 것과 스크립트: 넣지 못하는 것은 까닭을 알리고 �
   pass(check(x, file));
   assert.ok(read(file).includes('src="data:image/png;base64,iVBORw0KGgo="'));
   // 문서 안의 것을 가리키는 것과 글로 적은 주소는 막지 않는다
-  fs.writeFileSync(file, add('<svg><defs><linearGradient id="g"/><linearGradient id="h" href="#g"/></defs><rect fill="url(#g)"/><a href="https://example.com"><text>가</text></a></svg><p title="url(a.png)">url(a.png) 와 image-set() 은 CSS 입니다</p>'));
+  fs.writeFileSync(file, add('<svg><defs><linearGradient id="g"/><linearGradient id="h" href="#g"/></defs><rect fill="url( #g )"/><a href="https://example.com"><text>가</text></a></svg><p title="url(a.png)">url(a.png) 와 image-set() 은 CSS 입니다</p><p style="background:url( data:image/png;base64,AA== )">가</p><p style="background:url( \'data:image/png;base64,AA==\' )">가</p>'));
   pass(check(x, file));
   const big = path.join(x.root, 'big.png');
   fs.writeFileSync(big, Buffer.alloc(7 * 1024 * 1024));
@@ -242,6 +242,52 @@ test('줄바꿈이 CRLF 인 초안: 쓰는 중 표시가 떨어져 목록에 나
   assert.deepEqual([reports.length, drafts], [1, 0]);
   fs.writeFileSync(file, read(file).replaceAll('\n', '\r\n'));
   pass(check(x, file));
+});
+
+test('다시 쓴 머리: 목록이 읽지 못하면 까닭과 고치는 법을 알리며 거절하고, 알려 준 줄로 되돌리면 목록에 나옴', async (t) => {
+  const x = ready(t);
+  const call = await serve(t, x);
+  const { file } = make(x, 'qa', '머리', ['--by', 'planner-1']);
+  write(x, file);
+  const good = read(file);
+  const draft = '<meta name="doc-draft" content="1">';
+  const kind = '<meta name="doc-kind" content="qa">';
+  const author = '<meta name="doc-author" content="은별">';
+  for (const [name, from, to] of [
+    ['표시: 닫는 빗금', draft, '<meta name="doc-draft" content="1" />'], ['표시: 작은따옴표', draft, "<meta name='doc-draft' content='1'>"], ['표시: 속성 순서', draft, '<meta content="1" name="doc-draft">'],
+    ['표시: 줄 끝 빈칸', draft, `${draft} `], ['표시: 줄바꿈 없음', `${draft}\n`, draft], ['CR 만 쓴 줄바꿈', '\n', '\r'],
+    ['종류: 닫는 빗금', kind, '<meta name="doc-kind" content="qa" />'], ['종류: 작은따옴표', kind, "<meta name='doc-kind' content='qa'>"], ['종류: 속성 순서', kind, '<meta content="qa" name="doc-kind">'],
+    ['16KB 넘는 머리', '<meta charset', `<!--${'x'.repeat(17000)}--><meta charset`], ['작성자: 닫는 빗금', author, '<meta name="doc-author" content="은별" />'], ['제목이 16KB 뒤', '<title>', `<!--${'x'.repeat(17000)}--><title>`],
+  ]) {
+    assert.ok(good.includes(from), name);
+    const text = good.replaceAll(from, () => to);
+    fs.writeFileSync(file, text);
+    const r = check(x, file);
+    assert.equal(r.ok, false, name);
+    assert.match(r.out, /목록이 머리를 읽지 못합니다/, name);
+    for (const line of [draft, kind, author]) assert.ok(r.out.includes(`\n${line}\n`), `${name} ${line}`);
+    assert.equal(read(file), text, name);
+    assert.equal(JSON.parse((await call('/api/reports')).body).reports.filter((v) => v.author === '은별' && v.kind === 'qa').length, 0, name);
+  }
+  // 알려 준 줄을 그대로 머리에 넣으면 통과한다
+  fs.writeFileSync(file, good.replace(kind, '<meta content="qa" name="doc-kind">').replace(draft, "<meta name='doc-draft' content='1'>"));
+  const lines = check(x, file).out.split('\n').filter((l) => /^<(meta name="doc-|title>)/.test(l));
+  fs.writeFileSync(file, read(file).replace(/<meta [^>]*doc-[^>]*>\n/g, '').replace(/<title>[^<]*<\/title>/, () => lines.join('\n')));
+  pass(check(x, file));
+  const { reports: [one], drafts, broken } = JSON.parse((await call('/api/reports')).body);
+  assert.deepEqual([one.team, one.author, one.kind, one.title, drafts, broken], ['개발', '은별', 'qa', textOf(select(parse(good), 'h1')[0]), 0, []]);
+});
+
+test('검사: 한글 경로를 자모로 나눈 꼴(NFD)로 적어도 같은 파일이면 받고, 다른 파일은 받지 않음', (t) => {
+  const x = ready(t);
+  const { file } = make(x, 'qa', '한글 이름', ['--by', 'planner-1']);
+  write(x, file);
+  assert.notEqual(file.normalize('NFD'), file);
+  const r = check(x, file.normalize('NFD'));
+  pass(r);
+  assert.ok(r.out.includes(`다 됐습니다: ${file}\n`));
+  assert.deepEqual(fs.readdirSync(path.dirname(file)), [path.basename(file)]);
+  assert.match(check(x, path.join(path.dirname(file), '한글 이름2.html').normalize('NFD')).out, /docs 안의 보고서가 아닙니다/);
 });
 
 test('검사: 목록에 나오지 않는 자리의 파일은 고치지 않음(날짜 꼴이 아닌 폴더, 숨김, 링크)', (t) => {
