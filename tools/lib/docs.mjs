@@ -32,15 +32,16 @@ export function files(broken = []) {
     .flatMap((team) => inside(team, (e) => e.isFile() && e.name.endsWith('.html')));
 }
 
-function metaOf(rel) {
-  const head = readFile(path.join(DOCS, rel), HEAD_MAX).toString('utf8');
+// data: 파일의 앞부분. 검사도 저장하기 직전의 글을 이것으로 읽어, 다 됐다고 한 보고서가 목록에서 빠지지 않는다.
+export function metaOf(rel, data) {
+  const head = data.subarray(0, HEAD_MAX).toString('utf8');
   const meta = (name) => { const m = new RegExp(`<meta name="doc-${name}" content="([^"]*)">`).exec(head); return m && unescape(m[1]); };
   const kind = meta('kind');
   if (!kind || !Object.hasOwn(KINDS, kind)) throw new Error('보고서의 종류를 읽을 수 없습니다');
   const [day, team, name] = rel.split('/');
   const [, y, mo, d, h, mi] = STAMP.exec(day);
   return {
-    draft: meta('draft') !== null,
+    draft: head.split('<body')[0].includes('doc-draft'), // 표시를 다른 꼴로 다시 썼어도 쓰는 중이다
     report: {
       at: `20${y}-${mo}-${d} ${h}:${mi}`, team: meta('team') || team, kind, label: kindName(kind),
       title: unescape(/<title>([^<]*)<\/title>/.exec(head)?.[1] ?? '').trim() || name.slice(0, -5), author: meta('author') ?? '',
@@ -56,7 +57,7 @@ export function list() {
   let drafts = 0;
   for (const rel of files(broken)) {
     try {
-      const { draft, report } = metaOf(rel);
+      const { draft, report } = metaOf(rel, readFile(path.join(DOCS, rel), HEAD_MAX));
       if (draft) drafts += 1;
       else found.push({ report, time: fs.lstatSync(path.join(DOCS, rel)).mtimeMs });
     } catch (e) { broken.push({ path: rel, error: e.message }); }

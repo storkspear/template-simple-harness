@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DOCS, files, readFile } from './docs.mjs';
+import { DOCS, files, metaOf, readFile } from './docs.mjs';
 import { readHarness, REPO } from './harness.mjs';
 import { all, escape, parse, select, textOf } from './html.mjs';
 import { KINDS, kindName, lacks, needText } from './kinds.mjs';
@@ -103,7 +103,7 @@ function samples(root) {
 
 // CSS 가 다른 파일을 부르는가. u\\72l( 처럼 적은 글자도 풀어서 본다
 const plainCss = (css) => css.replace(/\\([0-9a-f]{1,6})\s?|\\(.)/gi, (_, x, c) => c ?? String.fromCodePoint(Math.min(parseInt(x, 16), 0x10FFFF)));
-const outside = (css) => /url\(\s*(?!['"]?(data:|#))|@import|image-set\(|\bsrc\(/i.test(plainCss(css));
+const outside = (css) => /url\((?!\s*['"]?(data:|#))|@import|image-set\(|\bsrc\(/i.test(plainCss(css));
 const PAINT = ['style', 'fill', 'stroke', 'filter', 'mask', 'clip-path', 'cursor', 'marker', 'marker-start', 'marker-mid', 'marker-end']; // CSS 값을 적는 속성
 const LINKS = ['href', 'xlink:href'];
 const DRAWN = ['image', 'use', 'feimage']; // href 의 파일을 그리는 svg 태그
@@ -162,11 +162,30 @@ function pack(file, text, root) {
   return { text, problems };
 }
 
+// 묶은 글을 목록이 읽는 대로 읽어 본다. 목록에 제대로 나오지 않을 것이면 고치는 법을 돌려준다.
+function unlisted(rel, out, root, title) {
+  const kind = select(root, 'meta[name=doc-kind]')[0].attrs.content;
+  try {
+    const { draft, report } = metaOf(rel, Buffer.from(out));
+    if (!draft && report.kind === kind && report.author && report.title === title) return [];
+  } catch { /* 종류를 읽지 못함. 아래와 고치는 법이 같다 */ }
+  const own = (name) => escape(select(root, `meta[name=doc-${name}]`)[0]?.attrs.content || '확인 필요');
+  return [`목록이 머리를 읽지 못합니다. <head> 의 같은 줄을 지우고 <meta charset="utf-8"> 바로 뒤에 아래 다섯 줄을 글자 그대로 넣습니다. 줄 끝에 빈칸을 두지 않고, 줄바꿈은 LF 로 저장합니다
+${DRAFT}<meta name="doc-kind" content="${escape(kind)}">
+<meta name="doc-team" content="${own('team')}">
+<meta name="doc-author" content="${own('author')}">
+<title>${escape(title)}</title>
+`];
+}
+
 // 문제가 하나라도 있으면 파일을 그대로 두고 문제만 돌려준다.
 export function finish(given) {
-  const file = path.resolve(given ?? '');
+  // 맥은 한글을 자모로 나눠 적은 경로(NFD)도 같은 파일로 연다. 고치는 것은 목록에 있는 이름의 파일이다
+  const want = path.resolve(given ?? '').normalize('NFC');
+  const rel = files().find((f) => path.join(DOCS, f).normalize('NFC') === want);
   // 화면의 목록과 같은 기준이다. 링크를 지나 docs 밖을 고치거나, 다 됐다고 하고 목록에 없는 일이 없다
-  if (!files().includes(path.relative(DOCS, file).split(path.sep).join('/'))) throw new Refused(`docs 안의 보고서가 아닙니다: ${given ?? ''}\n「만들었습니다」에 나온 경로를 그대로 적습니다(docs/<날짜-시각>/<팀>/<이름>.html, 링크는 안 됨)`);
+  if (!rel) throw new Refused(`docs 안의 보고서가 아닙니다: ${given ?? ''}\n「만들었습니다」에 나온 경로를 그대로 적습니다(docs/<날짜-시각>/<팀>/<이름>.html, 링크는 안 됨)`);
+  const file = path.join(DOCS, rel);
   // 윈도우의 편집기가 CRLF 로 저장해도 쓰는 중 표시와 스크립트를 같은 글로 본다
   const text = readFile(file).toString('utf8').replaceAll('\r\n', '\n');
   const root = parse(text);
@@ -180,6 +199,7 @@ export function finish(given) {
   problems.push(...packed.problems);
   const title = select(root, 'h1')[0] && textOf(select(root, 'h1')[0]);
   const out = packed.text.replace(DRAFT, '').replace(/<title>[^<]*<\/title>/, () => `<title>${escape(title ?? '')}</title>`);
+  problems.push(...(title ? unlisted(rel, out, root, title) : []));
   const size = Buffer.byteLength(out);
   if (size > MAX) problems.push(`파일이 ${(size / 1024 / 1024).toFixed(1)}MB 입니다. 그림을 줄여 8MB 아래로 맞춥니다`);
   if (problems.length) return { file, problems };
